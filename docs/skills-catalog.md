@@ -574,7 +574,7 @@ Layer 1: Foundation
 └──────────┴──────────┴──────────────┴──────────────┘
 ```
 
-See [docs/SKILLS-RELATIONSHIP.md](docs/SKILLS-RELATIONSHIP.md) for detailed architecture and dependencies.
+See [skills-relationship.md](skills-relationship.md) for detailed architecture and dependencies.
 
 ---
 
@@ -602,6 +602,6 @@ AI auto-selects skills based on:
 
 ## Related Documentation
 
-- **[docs/SKILLS-RELATIONSHIP.md](docs/SKILLS-RELATIONSHIP.md)** - Detailed skill relationships and architecture
-- **[README.md](README.md)** - Quick start guide
+- **[skills-relationship.md](skills-relationship.md)** - Detailed skill relationships and architecture
+- **[README.md](../README.md)** - Quick start guide
 - **[skills.sh](https://skills.sh)** - Discover more skills

@@ -19,6 +19,20 @@ Layer 1 (Foundation):     java ☕ | maven 📦 | gradle 🐘 | bazel 🏗 | ref
 
 ---
 
+## Upstream Sources of Truth
+
+Before stating a version, attribute, API or "supported" claim in a skill, verify it upstream:
+
+| Repository | Check |
+|------------|-------|
+| [kinhluan/rules_quarkus](https://github.com/kinhluan/rules_quarkus) | `e2e/consumer/` (canonical user setup), `quarkus/quarkus.bzl` (macro attributes), README *Status* table, `CHANGELOG.md` |
+| [quarkusio/quarkus](https://github.com/quarkusio/quarkus) | `bom/application/pom.xml` at the release tag (dependency versions), `docs/src/main/asciidoc/` (guides), wiki Migration Guides |
+
+If a skill and upstream disagree, upstream is right: fix the skill. Never invent rules_quarkus attributes
+or targets; if upstream doesn't have it, the skill must say it is unsupported.
+
+---
+
 ## Skill Activation Rules
 
 ### When to Use Each Skill
@@ -159,3 +173,5 @@ When suggesting code, always consider:
 - [Skills Catalog](docs/skills-catalog.md)
 - [Skills Relationship](docs/skills-relationship.md)
 - [Contributing Guide](CONTRIBUTING.md)
+- [kinhluan/rules_quarkus](https://github.com/kinhluan/rules_quarkus)
+- [quarkusio/quarkus](https://github.com/quarkusio/quarkus)

@@ -6,7 +6,7 @@
 
 > **Expert AI skills for Modern Java development with Quarkus and Bazel**
 >
-> 12 comprehensive skills covering Java, Quarkus, Bazel, and Google Engineering Practices.
+> 18 comprehensive skills covering Java, Quarkus, Bazel (build + deploy), and Google Engineering Practices.
 
 ---
 
@@ -16,7 +16,7 @@
 npx skills add kinhluan/rules-quarkus-skills
 ```
 
-This installs all 12 skills to your AI agent (Gemini CLI, Qwen Code, Claude Code, Cursor, etc.).
+This installs all 18 skills to your AI agent (Gemini CLI, Qwen Code, Claude Code, Cursor, etc.).
 
 ---
 
@@ -35,7 +35,13 @@ This installs all 12 skills to your AI agent (Gemini CLI, Qwen Code, Claude Code
 | **graalvm-expert** 🚀 | `graalvm` | Native Image AOT, polyglot |
 | **quarkus-expert** ⚡ | `quarkus` | Quarkus framework, CDI, Mutiny |
 | **quarkus-debug** 🔍 | `quarkus-debug` | Deep troubleshooting, Mutiny, Native diagnostics |
-| **rules-quarkus** 🔧 | `rules-quarkus` | Quarkus + Bazel integration |
+| **quarkus-testing** 🧪 | `quarkus-test` | @QuarkusTest, component tests, mocks, Dev Services |
+| **quarkus-native** 🧊 | `quarkus-native` | Native Image builds, reflection config, Mandrel |
+| **microprofile-expert** 📜 | `microprofile` | Config, Health, Fault Tolerance, OpenAPI, JWT |
+| **bazel-monorepo-expert** 🗂 | `monorepo` | Monorepo layout, visibility, shared macros |
+| **bazel-oci-expert** 📦 | `oci` | Container images with rules_oci |
+| **bazel-k8s-expert** ☸️ | `k8s` | Kubernetes deploys: Helm, Kustomize, probes |
+| **rules-quarkus** 🔧 | `rules-quarkus` | Quarkus + Bazel integration (rules_quarkus v0.5) |
 
 👉 **See [docs/skills-catalog.md](docs/skills-catalog.md) for full details and examples.**
 
@@ -45,7 +51,7 @@ This installs all 12 skills to your AI agent (Gemini CLI, Qwen Code, Claude Code
 
 | Doc | Description |
 |-----|-------------|
-| **[📋 Skills Catalog](docs/skills-catalog.md)** | Complete catalog with details for all 9 skills |
+| **[📋 Skills Catalog](docs/skills-catalog.md)** | Complete catalog with details for all 18 skills |
 | **[🔗 Skills Relationship](docs/skills-relationship.md)** | Architecture, dependencies, and activation guide |
 
 ---
@@ -94,6 +100,9 @@ rules-quarkus-skills/
 │   ├── vertx-expert/
 │   ├── graalvm-expert/
 │   ├── quarkus-expert/
+│   ├── quarkus-debug/ quarkus-testing/ quarkus-native/ microprofile-expert/
+│   ├── refactoring-expert/ code-author/ code-reviewer/
+│   ├── bazel-monorepo-expert/ bazel-oci-expert/ bazel-k8s-expert/
 │   └── rules-quarkus/
 ├── docs/                   # Detailed documentation
 │   ├── skills-catalog.md   # Complete skills catalog

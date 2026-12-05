@@ -1,7 +1,7 @@
 ---
 name: quarkus-testing
 description: Comprehensive Quarkus testing expertise covering @QuarkusTest, @InjectMock, Testcontainers, Dev Services, and native image testing. Use for all Quarkus testing questions.
-version: 1.0.0
+version: 1.1.0
 keywords: [quarkus, testing, junit, testcontainers, mock, integration-test]
 ---
 
@@ -20,6 +20,64 @@ Quarkus Testing Expert Skill - Deep knowledge of testing strategies for the Quar
 - **Fast Feedback:** Keep `@QuarkusTest` suite fast; move slow tests to `@QuarkusIntegrationTest`.
 
 ---
+
+## Dependencies & Version Notes (3.x LTS → 4.x)
+
+| Artifact (current) | Old name | Use for |
+|---|---|---|
+| `io.quarkus:quarkus-junit` | `quarkus-junit5` (renamed in 3.31; old id is a relocation) | `@QuarkusTest`, `@QuarkusIntegrationTest` |
+| `io.quarkus:quarkus-junit-mockito` | `quarkus-junit5-mockito` | `@InjectMock`, `@InjectSpy` |
+| `io.quarkus:quarkus-junit-component` | - | `@QuarkusComponentTest`: CDI component tests without starting the app |
+
+```xml
+<dependency>
+    <groupId>io.quarkus</groupId>
+    <artifactId>quarkus-junit</artifactId>
+    <scope>test</scope>
+</dependency>
+<dependency>
+    <groupId>io.quarkus</groupId>
+    <artifactId>quarkus-junit-mockito</artifactId>
+    <scope>test</scope>
+</dependency>
+```
+
+- **`@InjectMock`** lives in `io.quarkus.test.InjectMock`. The old `io.quarkus.test.junit.mockito.InjectMock`
+  was removed; fix imports when upgrading.
+- **Test resources:** prefer `@WithTestResource(Foo.class)` (`io.quarkus.test.common`). Its default scope is
+  `TestResourceScope.MATCHING_RESOURCES`: test classes with the same set of resources share one Quarkus
+  start, others trigger a restart. `scope = TestResourceScope.GLOBAL` matches the old `@QuarkusTestResource` behavior.
+- **JUnit 6:** recent 3.x releases (3.33+) and 4.x already ship JUnit Jupiter 6; the 3.20 and 3.27 LTS lines use 5.
+  Quarkus 4.x additionally moves to Vert.x 5 and CDI 5 (`jakarta.cdi:jakarta.cdi-api`).
+  Let the Quarkus BOM manage JUnit/Mockito versions; never pin JUnit separately.
+- **Bazel (kinhluan/rules_quarkus):** `@QuarkusTest` as a Bazel test target is **not supported yet**
+  (planned). Run plain JUnit/Mockito unit tests in Bazel and `@QuarkusTest`/`@QuarkusIntegrationTest`
+  with Maven/Gradle, or keep them in a separate CI job.
+
+### @QuarkusComponentTest (fast CDI tests)
+
+```java
+import io.quarkus.test.InjectMock;
+import io.quarkus.test.component.QuarkusComponentTest;
+import io.quarkus.test.component.TestConfigProperty;
+
+@QuarkusComponentTest            // boots only ArC for the listed components, no HTTP, no extensions
+@TestConfigProperty(key = "greeting.prefix", value = "Hi")
+class GreetingServiceTest {
+
+    @Inject
+    GreetingService service;     // component under test (+ its injection points are mocked)
+
+    @InjectMock
+    NameRepository repository;   // mocked dependency
+
+    @Test
+    void greets() {
+        Mockito.when(repository.find(1L)).thenReturn("Ana");
+        assertEquals("Hi Ana", service.greet(1L));
+    }
+}
+```
 
 ## @QuarkusTest Fundamentals
 
@@ -350,7 +408,7 @@ public class SharedPostgresResource
 
 // Usage
 @QuarkusTest
-@QuarkusTestResource(SharedPostgresResource.class)
+@WithTestResource(value = SharedPostgresResource.class, scope = TestResourceScope.GLOBAL)  // was @QuarkusTestResource
 class FastIntegrationTest {
     // Tests reuse the same PostgreSQL container
 }

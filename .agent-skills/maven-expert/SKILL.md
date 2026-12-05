@@ -1,7 +1,7 @@
 ---
 name: maven-expert
 description: Expert knowledge for Apache Maven, dependency management, BOMs, and Maven-to-Bazel migration. Use for build configuration and project lifecycle questions.
-version: 1.2.0
+version: 1.2.1
 keywords: [maven, build, dependency-management, migration, java, xml]
 ---
 
@@ -32,7 +32,7 @@ Apache Maven Build Tool Expert Skill - The foundation of Java dependency managem
     <version>1.0.0-SNAPSHOT</version>
 
     <properties>
-        <quarkus.platform.version>3.20.1</quarkus.platform.version>
+        <quarkus.platform.version>3.40.2</quarkus.platform.version>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <surefire-plugin.version>3.5.2</surefire-plugin.version>
@@ -69,7 +69,7 @@ Apache Maven Build Tool Expert Skill - The foundation of Java dependency managem
         <!-- Test dependencies -->
         <dependency>
             <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-junit5</artifactId>
+            <artifactId>quarkus-junit</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -117,7 +117,7 @@ Apache Maven Build Tool Expert Skill - The foundation of Java dependency managem
     </modules>
 
     <properties>
-        <quarkus.platform.version>3.20.1</quarkus.platform.version>
+        <quarkus.platform.version>3.40.2</quarkus.platform.version>
         <maven.compiler.release>21</maven.compiler.release>
     </properties>
 
@@ -181,7 +181,7 @@ Is it needed only at build time for annotation processing?
 mvn dependency:tree -Dincludes=com.fasterxml.jackson
 
 # Output shows conflicting versions:
-# [INFO] +- io.quarkus:quarkus-rest-jackson:jar:3.20.1:compile
+# [INFO] +- io.quarkus:quarkus-rest-jackson:jar:3.40.2:compile
 # [INFO] |  \- com.fasterxml.jackson.core:jackson-databind:jar:2.18.2:compile
 # [INFO] +- some-other-lib:jar:1.0:compile
 # [INFO] |  \- com.fasterxml.jackson.core:jackson-databind:jar:2.14.0:compile  ← CONFLICT!

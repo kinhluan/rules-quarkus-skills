@@ -1,7 +1,7 @@
 ---
 name: gradle-expert
 description: Expert knowledge for Gradle Build Tool, dependency management, and Gradle-to-Bazel migration. Use for build configuration and project lifecycle questions.
-version: 1.2.0
+version: 1.2.1
 keywords: [gradle, build, kotlin-dsl, migration, java, groovy]
 ---
 
@@ -26,7 +26,7 @@ Modern Gradle Build Tool Expert Skill - Specialized in performance, dependency m
 // build.gradle.kts
 plugins {
     java
-    id("io.quarkus") version "3.20.1"
+    id("io.quarkus") version "3.40.2"
 }
 
 repositories {
@@ -45,7 +45,7 @@ dependencies {
     implementation("io.quarkus:quarkus-hibernate-orm-panache")
 
     // Test
-    testImplementation("io.quarkus:quarkus-junit5")
+    testImplementation("io.quarkus:quarkus-junit")
     testImplementation("io.rest-assured:rest-assured")
 }
 
@@ -65,7 +65,7 @@ tasks.withType<Test> {
 ```toml
 # gradle/libs.versions.toml
 [versions]
-quarkus = "3.20.1"
+quarkus = "3.40.2"
 jackson = "2.18.2"
 junit = "5.11.4"
 assertj = "3.27.3"
@@ -75,7 +75,7 @@ quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quark
 quarkus-rest = { module = "io.quarkus:quarkus-rest" }
 quarkus-arc = { module = "io.quarkus:quarkus-arc" }
 quarkus-hibernate = { module = "io.quarkus:quarkus-hibernate-orm-panache" }
-quarkus-junit5 = { module = "io.quarkus:quarkus-junit5" }
+quarkus-junit = { module = "io.quarkus:quarkus-junit" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 assertj = { module = "org.assertj:assertj-core", version.ref = "assertj" }
@@ -129,7 +129,7 @@ dependencies {
     implementation(libs.quarkus.arc)
     implementation(libs.quarkus.hibernate)
 
-    testImplementation(libs.quarkus.junit5)
+    testImplementation(libs.quarkus.junit)
     testImplementation(libs.assertj)
 }
 ```

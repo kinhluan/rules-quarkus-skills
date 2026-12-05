@@ -1,10 +1,14 @@
 TOONv1 quarkus-expert|keyword:quarkus|platforms:gemini,claude,codex|cat:backend
 ##MANDATES
 BuildTimeFirst:augmentation phase|minimize runtime reflection
-Java21+:VirtualThreads @RunOnVirtualThread
+Java21/25:VirtualThreads @RunOnVirtualThread
 Reactive:Mutiny(Uni,Multi) for non-blocking I/O
 Deps:Quarkus BOM for versions
 Injection:constructor over field
+##VERSIONS
+3.x LTS(3.40):Vert.x 4.5|CDI jakarta.enterprise 4.1|recent 3.x:Mutiny 3,JUnit 6(3.20/3.27:Mutiny 2,JUnit 5)
+4.x:Vert.x 5|CDI jakarta.cdi:jakarta.cdi-api 5.0|ServiceRegistrar replacing @Record recorders
+Naming:quarkus-rest(ex RESTEasy Reactive)|native:quarkus.native.enabled=true|tests:quarkus-junit(ex quarkus-junit5)
 ##PATTERNS
 Persistence:Imperative(Hibernate Panache)|Reactive(SQL clients)|DevServices(zero-config)
 Observability:OpenTelemetry+MicroProfile Health(Liveness,Readiness)
@@ -12,6 +16,6 @@ Security:Proactive Auth+RBAC @RolesAllowed+OIDC/JWT
 ##TESTING
 @QuarkusTest integration|@InjectMock/@InjectSpy|Testcontainers parity
 ##EXTENSIONS
-BuildTime:BuildStep for beans/bytecode/config|Runtime:STATIC_INIT vs RUNTIME_INIT
+BuildTime:BuildStep for beans/bytecode/config|Runtime:STATIC_INIT vs RUNTIME_INIT|Q4:ServiceRegistrar.forService().require()/after().onStart()(BUILD_TIME config not a service)
 ##TROUBLESHOOTING
 ClassLoaderLeaks:monitor dynamic loading|ContextNotActive:CDI context+Mutiny|NativeImage:reflection-config.json

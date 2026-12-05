@@ -6,12 +6,13 @@
 
 ## Project Overview
 
-This repository contains **8 expert skills** for modern Java development with Quarkus and Bazel, organized in a 3-layer architecture:
+This repository contains **18 expert skills** for modern Java development with Quarkus and Bazel, organized in a 3-layer architecture:
 
 ```
+Layer 4 (Deployment):     bazel-monorepo 🗂 | bazel-oci 📦 | bazel-k8s ☸️
 Layer 3 (Integration):    rules-quarkus 🔧
-Layer 2 (Framework/Runtime): vertx 🌀 | quarkus ⚡ | graalvm 🚀
-Layer 1 (Foundation):     java ☕ | maven 📦 | gradle 🐘 | bazel 🏗
+Layer 2 (Framework/Runtime): vertx 🌀 | quarkus ⚡ | quarkus-debug 🔍 | quarkus-testing 🧪 | quarkus-native 🧊 | microprofile 📜 | graalvm 🚀
+Layer 1 (Foundation):     java ☕ | maven 📦 | gradle 🐘 | bazel 🏗 | refactoring 🛠 | code-author ✍️ | code-reviewer 🔍
 ```
 
 **Primary Goal:** Bridge the gap between Quarkus's dynamic build-time augmentation and Bazel's hermetic model.
@@ -31,7 +32,12 @@ Layer 1 (Foundation):     java ☕ | maven 📦 | gradle 🐘 | bazel 🏗
 | Reactive programming, Event Loop | `@vertx` | `@java` |
 | Native Image, AOT, reflection config | `@graalvm` | `@java` |
 | Quarkus framework, CDI, REST | `@quarkus` | `@java`, `@vertx`, `@graalvm` |
-| Quarkus + Bazel integration, BUILD files | `@rules-quarkus` | **All 7 skills** |
+| Quarkus testing, mocks, Dev Services | `@quarkus-test` | `@quarkus` |
+| Quarkus native builds | `@quarkus-native` | `@graalvm`, `@quarkus` |
+| MicroProfile APIs (Config, Health, FT, JWT) | `@microprofile` | `@quarkus` |
+| Quarkus + Bazel integration, BUILD files | `@rules-quarkus` | `@bazel`, `@quarkus`, `@maven`/`@gradle` |
+| Monorepo layout, shared macros | `@monorepo` | `@bazel`, `@rules-quarkus` |
+| Container images / Kubernetes | `@oci` / `@k8s` | `@rules-quarkus` |
 
 ### Multi-Skill Activation Patterns
 
@@ -48,7 +54,7 @@ Layer 1 (Foundation):     java ☕ | maven 📦 | gradle 🐘 | bazel 🏗
 
 ### Language
 - All technical content in **English**
-- Use **Java 21+** features by default (Virtual Threads, Records, Pattern Matching)
+- Use **Java 21+** features by default (Java 25 is also LTS and supported by rules_quarkus) (Virtual Threads, Records, Pattern Matching)
 
 ### Architecture
 - Apply **Clean Architecture / Hexagonal** patterns

@@ -1,7 +1,7 @@
 ---
 name: quarkus-debug
 description: Expert skill for deep debugging of Quarkus applications, covering Dev Mode, Reactive patterns (Mutiny), Native Image (AOT) issues, and Build-time (Augmentation) troubleshooting.
-version: 1.0.0
+version: 1.1.0
 keywords: [quarkus, debug, troubleshooting, mutiny, reactive, native-image, augmentation, jpda, gdb, lldb]
 ---
 
@@ -52,9 +52,11 @@ Expert AI Agent Skill for **Quarkus Debugging** - Advanced techniques for diagno
 - **BuildStep Failure:** If the build fails during "Augmenting phase", it's a `deployment` issue. 
 - **Log Verbosity:** Use `-Dquarkus.log.level=DEBUG` during build to see extension internal logs.
 - **Bytecode Inspection:** Inspect generated classes in `target/quarkus-app/lib/main/` or using tools like `javap`.
-- **Bazel (rules_quarkus):**
-    - Debug augmentation by running with `--sandbox_debug --verbose_failures`.
-    - Investigate `QuarkusBootstrap` by checking the generated `quarkus-bootstrap.json`.
+- **Bazel (kinhluan/rules_quarkus):**
+    - Debug augmentation with `bazel build //app --sandbox_debug --verbose_failures` (augmentation runs in a persistent worker, action mnemonic `QuarkusBootstrap`; use `--strategy=QuarkusBootstrap=sandboxed` to force a fresh JVM per run when a worker seems to hold stale state).
+    - Inspect the augmented fast-jar in `bazel-bin/<pkg>/<name>_augmented-quarkus-app/` (`lib/boot`, `lib/main`, `quarkus/`).
+    - Remote-debug the app: `bazel run //app -- --debug` (JDWP :5005, suspended) or `DEBUG=1 DEBUG_SUSPEND=n DEBUG_PORT=5006 bazel run //app`.
+    - Class loading errors in augmentation are usually version skew: `quarkus-bootstrap-core`/`-app-model` must match `quarkus-core-deployment`. See **rules-quarkus**.
 
 ---
 
@@ -92,7 +94,7 @@ Expert AI Agent Skill for **Quarkus Debugging** - Advanced techniques for diagno
 - [Quarkus - Debugging Guide](https://quarkus.io/guides/debugging)
 - [Mutiny - Troubleshooting Guide](https://smallrye.io/smallrye-mutiny/latest/guides/troubleshooting/)
 - [GraalVM - Native Image Debugging](https://www.graalvm.org/latest/reference-manual/native-image/debugging-and-diagnostics/)
-- [rules_quarkus - Integration Troubleshooting](https://github.com/kinhluan/rules_quarkus#troubleshooting)
+- [rules_quarkus - CHANGELOG (breaking changes)](https://github.com/kinhluan/rules_quarkus/blob/main/CHANGELOG.md)
 
 ## Skill Interoperability
 

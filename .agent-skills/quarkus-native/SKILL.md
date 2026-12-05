@@ -1,7 +1,7 @@
 ---
 name: quarkus-native
 description: Deep expertise in Quarkus Native Image builds, GraalVM integration, reflection configuration, and Profile-Guided Optimization. Use for native compilation questions.
-version: 1.0.0
+version: 1.1.0
 keywords: [quarkus, native-image, graalvm, aot, native, optimization]
 ---
 
@@ -40,22 +40,25 @@ Quarkus Native Image Expert Skill - Specialized in building, optimizing, and tro
 
 ```bash
 # Build native executable
-./gradlew build -Dquarkus.package.type=native
+./gradlew build -Dquarkus.native.enabled=true
 
 # Build in container
-./gradlew build -Dquarkus.package.type=native -Dquarkus.native.container-build=true
+./gradlew build -Dquarkus.native.enabled=true -Dquarkus.native.container-build=true
 ```
+
+> `quarkus.package.type=native` is deprecated (since Quarkus 3.9). Use `quarkus.native.enabled=true`
+> (Maven `-Dnative` sets it). For JVM packaging use `quarkus.package.jar.type=fast-jar|uber-jar|mutable-jar`.
 
 ### Bazel (rules_quarkus)
 
-```bash
-# Using rules_quarkus
-bazel build //:myapp_native
+**kinhluan/rules_quarkus does not build native images** (status: "not planned yet", v0.5.0). There is no
+`native = True` attribute and no `//native` target. Do not invent them. Options:
 
-# With custom builder image
-bazel build //:myapp_native \
-  --@rules_quarkus//native:builder_image=quay.io/quarkus/ubi-quarkus-mandrel-builder-image:jdk-21
-```
+1. Build the native executable with Maven/Gradle (`-Dnative`) in CI, and keep Bazel for JVM builds.
+2. Write your own rule/genrule that runs `native-image` (or the Mandrel builder container) over the
+   augmented fast-jar. Quarkus generates the native-image arguments during augmentation with
+   `quarkus.native.enabled=true`; this is unsupported territory, so treat it as an experiment.
+3. Track/request it at https://github.com/kinhluan/rules_quarkus/issues.
 
 ---
 
@@ -65,7 +68,7 @@ bazel build //:myapp_native \
 
 ```properties
 # === Build Type ===
-quarkus.package.type=native
+quarkus.native.enabled=true
 
 # === Container Build (Recommended) ===
 quarkus.native.container-build=true
@@ -86,16 +89,13 @@ quarkus.native.enable-reports=true
 
 ```properties
 # application.properties
-%prod.quarkus.package.type=native
 %prod.quarkus.native.container-build=true
 %prod.quarkus.native.builder-image=quay.io/quarkus/ubi-quarkus-mandrel-builder-image:jdk-21
-
-# Development (JVM mode for fast startup)
-%dev.quarkus.package.type=jar
-
-# Test (native for integration tests)
-%test.quarkus.package.type=native
 ```
+
+Turn native on per build (`./mvnw package -Dnative`, or a Maven `native` profile setting
+`quarkus.native.enabled=true`), not with a config profile: dev mode and `@QuarkusTest` always run on the JVM,
+and `@QuarkusIntegrationTest` tests whatever artifact the build produced.
 
 ### Builder Images
 
@@ -414,30 +414,17 @@ quarkus.native.additional-build-args=-R:MinHeapSize=64m
 
 ---
 
-## Bazel Native Build
+## Native Builds in a Bazel Monorepo
 
-### BUILD.bazel for Native Image
+rules_quarkus (v0.5.0) produces JVM fast-jar apps only. A workable split today:
 
-```python
-load("@rules_quarkus//quarkus:defs.bzl", "quarkus_application")
+| Concern | Tool |
+|---|---|
+| Compile, unit tests, JVM fast-jar, container image | Bazel (`quarkus_application` + rules_oci) |
+| Native executable, `@QuarkusIntegrationTest` on the binary | Maven/Gradle (`-Dnative`), invoked from CI |
 
-quarkus_application(
-    name = "myapp_native",
-    srcs = glob(["src/main/java/**/*.java"]),
-    resources = glob(["src/main/resources/**"]),
-    deps = [
-        "//common/utils",
-        "@maven//:io_quarkus_quarkus_core",
-        "@maven//:io_quarkus_quarkus_rest",
-    ],
-    native = True,
-    native_image_xmx = "8g",
-    additional_build_args = [
-        "-H:+ReportExceptionStackTraces",
-        "--initialize-at-build-time=com.example.Config",
-    ],
-)
-```
+Keep the Quarkus version identical in both (`maven.install` pins and the Maven/Gradle BOM), and see
+**rules-quarkus** for the current feature status before promising native support in Bazel.
 
 ---
 
@@ -453,4 +440,4 @@ quarkus_application(
 The **quarkus-native** skill specializes in:
 - **graalvm-expert** 🚀: Core GraalVM Native Image knowledge.
 - **quarkus-expert** ⚡: Quarkus-specific native build configuration.
-- **rules-quarkus** 🔧: Bazel integration for native builds.
+- **rules-quarkus** 🔧: Bazel integration (JVM fast-jar only; native not supported there yet).

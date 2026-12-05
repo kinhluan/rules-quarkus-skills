@@ -1,8 +1,10 @@
 TOONv1 java-expert|keyword:java|platforms:gemini,claude,codex|cat:backend
 ##OVERVIEW
-High-Performance Modern Java Expert|Specialized in Java 21+ & cloud-native architecture
+High-Performance Modern Java Expert|Specialized in Java 21/25 LTS & cloud-native architecture
 ##CORE_MANDATES
 Modern:var,Records,Pattern Matching|Concurrency:Virtual Threads over Thread Pools|Immutability:record,final,unmodifiable|Functional:Streams,Optional|Visibility:Prefer package-private
+##JAVA25
+Final:unnamed vars _,Stream Gatherers,Scoped Values,module imports,flexible ctor bodies,compact source files|VT no pinning in synchronized since 24(JEP 491)|SecurityManager disabled(-Djava.security.manager=allow fails)|class file v69:needs new ASM/Jandex
 ##ARCHITECTURE
 Clean:Domain(pure),Ports(interfaces),Adapters(infra)|Performance:G1GC/ZGC+Minimize allocation|Profiling:JFR(Java Flight Recorder)
 ##TESTING
@@ -12,4 +14,4 @@ Scanning:Jandex indexing|Manipulation:ASM,ByteBuddy|ClassLoader:Parent-first vs 
 ##TIPS
 SLF4J/Logback over System.out|Interface-based design|Sealed Classes for switch exhaustiveness
 ##REFS
-docs.oracle.com/en/java/javase/21|Effective Java(Bloch)|junit.org/junit5/docs
+docs.oracle.com/en/java/javase/25|Effective Java(Bloch)|junit.org/junit5/docs

@@ -1,7 +1,7 @@
 ---
 name: bazel-oci-expert
 description: Expert knowledge for building OCI container images with Bazel using rules_oci. Use for containerizing Quarkus/Java applications, multi-arch builds, and image optimization.
-version: 1.0.0
+version: 1.1.0
 keywords: [bazel, oci, container, docker, image, rules_oci, multi-arch, quarkus]
 ---
 
@@ -74,7 +74,7 @@ oci_pull(
 
 ```python
 # services/user/BUILD.bazel
-load("@rules_oci//oci:defs.bzl", "oci_image", "oci_tarball")
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_load")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 
 # Package the JAR into a tar layer
@@ -105,77 +105,82 @@ oci_image(
     },
 )
 
-# Create a tarball for docker load
-oci_tarball(
+# Load into the local Docker/Podman daemon: bazel run //services/user:user-service_tar
+# (rules_oci 2.x removed oci_tarball; oci_load replaces it)
+oci_load(
     name = "user-service_tar",
     image = ":user-service_image",
     repo_tags = ["user-service:latest"],
 )
 ```
 
-### Quarkus Application Image
+### Quarkus Application Image (rules_quarkus)
+
+`quarkus_application(name = "order-service")` from kinhluan/rules_quarkus produces the augmented app as a
+**tree artifact** (directory) from the private target `:order-service_augmented`, named
+`order-service_augmented-quarkus-app/` and laid out as a standard fast-jar (`lib/boot/`, `lib/main/`,
+`quarkus/`, `quarkus-run.jar`). Paths *inside* a tree artifact are not labels: you cannot write
+`:order-service-quarkus-app/lib`. Package the whole directory and reference it from the same package
+(`_augmented` is `//visibility:private`).
 
 ```python
 # services/order/BUILD.bazel
-load("@rules_oci//oci:defs.bzl", "oci_image", "oci_tarball")
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_load")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@rules_quarkus//quarkus:defs.bzl", "quarkus_application")
 
-# Layer 1: Quarkus dependencies (rarely changes)
-pkg_tar(
-    name = "quarkus_deps_layer",
-    srcs = [":order-service-quarkus-app/lib"],
-    package_dir = "/app/lib",
+quarkus_application(
+    name = "order-service",
+    # srcs, deps, runtime_extensions, deployment_extensions, main_class ... (see rules-quarkus)
 )
 
-# Layer 2: Quarkus app (changes frequently)
+# The tree artifact keeps its basename inside the tar:
+#   /app/order-service_augmented-quarkus-app/{lib/boot,lib/main,quarkus,quarkus-run.jar}
+# Verify with: tar -tf bazel-bin/services/order/quarkus_app_layer.tar | head
 pkg_tar(
     name = "quarkus_app_layer",
-    srcs = [
-        ":order-service-quarkus-app/quarkus-run.jar",
-        ":order-service-quarkus-app/app",
-    ],
+    srcs = [":order-service_augmented"],
     package_dir = "/app",
-)
-
-# Layer 3: Native libraries (if using JNI)
-pkg_tar(
-    name = "native_libs_layer",
-    srcs = glob(["src/main/resources/*.so"]),
-    package_dir = "/app/native",
 )
 
 oci_image(
     name = "order-service_image",
-    base = "@ubi_minimal",
-    tars = [
-        ":quarkus_deps_layer",
-        ":quarkus_app_layer",
-        ":native_libs_layer",
+    base = "@distroless_java21",   # or a UBI/Temurin JRE image matching your --java_runtime_version
+    tars = [":quarkus_app_layer"],
+    # Same launch as the rules_quarkus runner: only lib/boot/ on the system classpath.
+    # Do NOT use `java -jar quarkus-run.jar`: in Bazel builds its manifest may lack a Class-Path,
+    # and putting lib/main/ on the classpath loads application classes twice.
+    entrypoint = [
+        "java",
+        "-Djava.util.logging.manager=org.jboss.logmanager.LogManager",
+        "-cp", "/app/order-service_augmented-quarkus-app/lib/boot/*",
+        "io.quarkus.bootstrap.runner.QuarkusEntryPoint",
     ],
-    entrypoint = ["java", "-jar", "/app/quarkus-run.jar"],
+    workdir = "/app/order-service_augmented-quarkus-app",
     env = {
         "QUARKUS_HTTP_HOST": "0.0.0.0",
         "QUARKUS_HTTP_PORT": "8080",
-        "JAVA_TOOL_OPTIONS": "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -Djava.util.logging.manager=org.jboss.logmanager.LogManager",
+        "JAVA_TOOL_OPTIONS": "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0",
     },
     exposed_ports = ["8080/tcp"],
 )
 
-oci_tarball(
-    name = "order-service_tar",
+oci_load(
+    name = "order-service_load",
     image = ":order-service_image",
-    repo_tags = [
-        "order-service:latest",
-        "order-service:v1.0.0",
-    ],
+    repo_tags = ["order-service:latest"],
 )
 ```
+
+**Layer split:** one tree artifact means one layer, so any code change re-uploads all of `lib/main/`. If
+image size matters, add a small rule (or `genrule`) that splits the directory into `lib/` (third-party)
+and the app JARs into separate tars, and keep the base JRE matching the JDK you test with.
 
 ### Native Image Container
 
 ```python
 # services/payment/BUILD.bazel
-load("@rules_oci//oci:defs.bzl", "oci_image", "oci_tarball")
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_load")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 
 # Native binary layer
@@ -198,7 +203,7 @@ oci_image(
     exposed_ports = ["8080/tcp"],
 )
 
-oci_tarball(
+oci_load(
     name = "payment-service_tar",
     image = ":payment-service_image",
     repo_tags = ["payment-service:native"],
@@ -315,22 +320,24 @@ oci_image(
 )
 ```
 
-### Spring Boot / Quarkus Layered JARs
+### Spring Boot / Quarkus Layered JARs (Maven/Gradle-built fast-jar)
+
+When the fast-jar comes from Maven/Gradle (`target/quarkus-app/`) and is checked in or imported as
+plain files, globs work because these are source files, not a tree artifact. For a rules_quarkus build
+use the tree-artifact pattern above instead.
 
 ```python
-# For Quarkus fast-jar layout
 pkg_tar(
     name = "quarkus_lib_layer",
-    srcs = glob(["quarkus-app/lib/main/*.jar"]),
-    package_dir = "/app/lib/main",
+    srcs = glob(["quarkus-app/lib/**"]),
+    strip_prefix = "quarkus-app",
+    package_dir = "/app",
 )
 
 pkg_tar(
     name = "quarkus_app_layer",
-    srcs = [
-        "quarkus-app/quarkus-run.jar",
-        "quarkus-app/app/*.jar",
-    ],
+    srcs = glob(["quarkus-app/app/**", "quarkus-app/quarkus/**"]) + ["quarkus-app/quarkus-run.jar"],
+    strip_prefix = "quarkus-app",
     package_dir = "/app",
 )
 
@@ -341,7 +348,7 @@ oci_image(
         ":quarkus_lib_layer",
         ":quarkus_app_layer",
     ],
-    entrypoint = ["java", "-jar", "/app/quarkus-run.jar"],
+    entrypoint = ["java", "-jar", "/app/quarkus-run.jar"],  # Maven-built manifest has Class-Path
 )
 ```
 
@@ -375,9 +382,9 @@ bazel run //services/user:push_user_service
 ### Using crane (for advanced scenarios)
 
 ```python
-load("@rules_oci//oci:defs.bzl", "oci_tarball")
+load("@rules_oci//oci:defs.bzl", "oci_load")
 
-oci_tarball(
+oci_load(
     name = "user-service_for_crane",
     image = ":user-service_image",
     repo_tags = ["ghcr.io/myorg/user-service:latest"],
@@ -385,8 +392,9 @@ oci_tarball(
 ```
 
 ```bash
-# Load and push with crane
-crane push $(bazel cquery --output=files //services/user:user-service_for_crane) \
+# oci_load's default output is a loader script; the tarball is in the "tarball" output group
+bazel build //services/user:user-service_for_crane --output_groups=+tarball
+crane push $(bazel cquery --output=files --output_groups=tarball //services/user:user-service_for_crane) \
   ghcr.io/myorg/user-service:latest
 ```
 

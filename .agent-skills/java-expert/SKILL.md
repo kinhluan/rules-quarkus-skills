@@ -1,8 +1,8 @@
 ---
 name: java-expert
-description: Expert knowledge for Modern Java (21+) development, including Virtual Threads, performance tuning, and idiomatic clean code. Use for deep Java language/logic questions.
-version: 1.2.0
-keywords: [java, jdk21, virtual-threads, performance, jvm, backend]
+description: Expert knowledge for Modern Java (21 and 25 LTS) development, including Virtual Threads, performance tuning, and idiomatic clean code. Use for deep Java language/logic questions.
+version: 1.3.0
+keywords: [java, jdk21, jdk25, virtual-threads, performance, jvm, backend]
 ---
 
 # java-expert
@@ -70,7 +70,7 @@ public class UserResource {
 ### Anti-Patterns
 
 ```java
-// BAD - synchronized blocks pin virtual threads to carrier threads
+// BAD on Java 21-23 - synchronized blocks pin virtual threads to carrier threads (fixed in JDK 24, JEP 491)
 synchronized (lock) {
     var result = db.query("SELECT ...");  // Pins carrier thread!
 }
@@ -220,20 +220,32 @@ String processPayment(PaymentMethod method, BigDecimal amount) {
 }
 ```
 
-## Migration Guide: Java 11/17 → 21
+## Migration Guide: Java 11/17 → 21 → 25
 
 ### Key Changes by Version
 
-| Feature | Java 11 | Java 17 | Java 21 |
-|---------|---------|---------|---------|
-| Text blocks | ❌ | ✅ `"""..."""` | ✅ |
-| Records | ❌ | ✅ | ✅ |
-| Sealed classes | ❌ | ✅ (final) | ✅ |
-| Pattern matching instanceof | ❌ | ✅ (final) | ✅ |
-| Switch pattern matching | ❌ | ❌ (preview) | ✅ (final) |
-| Virtual Threads | ❌ | ❌ | ✅ (final) |
-| Sequenced Collections | ❌ | ❌ | ✅ |
-| String templates | ❌ | ❌ | Preview |
+| Feature | Java 11 | Java 17 | Java 21 | Java 25 (LTS) |
+|---------|---------|---------|---------|---------|
+| Text blocks | ❌ | ✅ `"""..."""` | ✅ | ✅ |
+| Records | ❌ | ✅ | ✅ | ✅ |
+| Sealed classes | ❌ | ✅ (final) | ✅ | ✅ |
+| Pattern matching instanceof | ❌ | ✅ (final) | ✅ | ✅ |
+| Switch pattern matching | ❌ | ❌ (preview) | ✅ (final) | ✅ |
+| Record patterns | ❌ | ❌ | ✅ (final) | ✅ |
+| Virtual Threads | ❌ | ❌ | ✅ (final) | ✅ (no pinning on `synchronized` since 24) |
+| Sequenced Collections | ❌ | ❌ | ✅ | ✅ |
+| Unnamed variables `_` | ❌ | ❌ | Preview | ✅ (final, 22) |
+| Stream Gatherers | ❌ | ❌ | ❌ | ✅ (final, 24) |
+| Scoped Values | ❌ | ❌ | Preview | ✅ (final, 25) |
+| Module import declarations, flexible constructor bodies, compact source files | ❌ | ❌ | ❌ | ✅ (final, 25) |
+| Compact object headers (`-XX:+UseCompactObjectHeaders`) | ❌ | ❌ | ❌ | ✅ (product, 25) |
+| String templates | ❌ | ❌ | Preview | ❌ (withdrawn) |
+| Security Manager | ✅ | Deprecated | Deprecated | ❌ (permanently disabled since 24) |
+
+**Java 25 upgrade notes:** `-Djava.security.manager=allow` makes JDK 24+ fail at start-up (old test runners
+pass it). Since JDK 24 virtual threads no longer pin the carrier inside `synchronized`, so the old advice
+"replace `synchronized` with `ReentrantLock` for virtual threads" matters only on 21. Frameworks reading class
+files (ASM, Jandex, ByteBuddy) need versions that understand class-file version 69.
 
 ### Common Migration Patterns
 

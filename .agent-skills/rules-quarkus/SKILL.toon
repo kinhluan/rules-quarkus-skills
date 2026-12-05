@@ -1,22 +1,27 @@
-TOONv1 rules-quarkus|keyword:rules-quarkus|platforms:gemini,claude,codex|cat:backend
+TOONv1 rules-quarkus|keyword:rules-quarkus|platforms:gemini,claude,codex|cat:backend|tracks:rules_quarkus v0.5.0
 ##OVERVIEW
-Native Bazel integration for Quarkus|Solves:Quarkus#11305(open since 2020)|Reconciles Augmentation phase with Bazel hermeticity
-##ARCHITECTURE(3-Layer Pipeline)
-1.Compilation(java_library):compile bytecode+maximize caching
-2.Augmentation(quarkus_bootstrap):aggregate deps+ApplicationModel+AugmentAction in sandbox
-3.Orchestration(quarkus_runner):Quarkus classloading+Runfiles path resolution
+Bazel rules building Quarkus fast-jar apps|augmentation=Bazel action in persistent worker|Solves:Quarkus#11305|NOT the BCR rules_quarkus(quarkusio/quarkus-bazel-rules):install via git_override,never both
+##REQUIREMENTS
+Bazel 7.7.1+/8.6+/9(Bzlmod only)|rules_jvm_external 7.2|rules_java 9.9.0|Java 21/25|Quarkus 3.40.1.2 LTS(default)|4.0.0(experimental)
+##STATUS
+YES:compile+augment+run|persistent worker|quarkus_library CDI discovery|--debug JDWP|bazel coverage|no artifacts leaked into @maven
+NO:native image|uber-jar|@QuarkusTest Bazel target(planned)|dev mode(use ibazel)|consumer-side QUARKUS_LINE(planned) -> never invent attrs like native=True
+##INSTALL(source of truth=e2e/consumer)
+bazel_dep rules_quarkus 0.5.0+git_override(tag v0.5.0)|maven.install name MUST be "maven"|declare quarkus-bootstrap-core+quarkus-bootstrap-app-model(same Quarkus version)+jboss-logging|declare every -deployment|version_conflict_policy="pinned"|augmentation offline,never downloads
+load("@rules_quarkus//quarkus:defs.bzl")|jvm_flags needs -Djava.util.logging.manager=org.jboss.logmanager.LogManager(no longer automatic)
 ##MACROS
-quarkus_application:executable app+srcs+runtime/deployment extensions
-quarkus_library:reusable libraries
-##EXTENSIONS(5-Tier)
-T1:Core(Arc,REST,Jackson,Vert.x)|T2:Persistence(Oracle,MySQL,Redis)|T3:Messaging(Kafka,RabbitMQ,gRPC)|T4:Observability(Prometheus,Health)|T5:Quarkiverse(LangChain4j,Tika,Unleash)
-##KEY_APIS
-QuarkusBootstrap API|ApplicationModel(deterministic)|AugmentAction(sandboxed)|quarkus_bootstrap rule|quarkus_runner
+quarkus_application:name,srcs,resources,main_class(required:io.quarkus.runner.GeneratedMain or @QuarkusMain),deps,runtime_deps,runtime_extensions,deployment_extensions,jvm_flags,data,plugins -> targets <name>_lib,<name>_augmented(tree <name>_augmented-quarkus-app),<name>
+quarkus_library:java_library+-parameters|srcs,resources,deps,extensions
+##ARCHITECTURE
+1.java_library(app classes only)|2.quarkus_bootstrap(ApplicationModel+QuarkusBootstrap API,worker,param file,deterministic)|3.quarkus_runner(QuarkusEntryPoint,classpath=lib/boot/* only,JDK from runfiles via --java_runtime_version)
+##LINES
+3:Vert.x 4.5.35|Jandex 3.6.0|CDI jakarta.enterprise.cdi-api 4.1.0
+4:Vert.x 5.2.3|Jandex 3.6.1|CDI jakarta.cdi:jakarta.cdi-api 5.0.0(exclude old jakarta.enterprise relocation POMs)|no Unleash
+Never mix lines|consumer pins own versions
+##EXTENSIONS
+CI-augmented:arc,rest,vertx-http,rest-jackson,mutiny,smallrye-health,micrometer-prometheus|pinned only:reactive oracle/mysql,redis,kafka,rabbitmq,grpc,unleash,langchain4j,tika
+Exclusions(sisu.plexus,maven-plugin-api,maven-xml-impl,plexus-xml) only when Coursier conflicts;e2e/consumer works without
 ##TROUBLESHOOTING
-CDIProvider/ClassNotFound:getOrCreateAugmentClassLoader()+TCCL switch+reflection for AugmentActionImpl
-ArgListTooLong:param files+expandArgs @filename
-TypeNotFound:ensure DEPLOYMENT_CP flag in ApplicationModelFactory
-##TIPS
-No system env in augmentation|Launch:QuarkusEntryPoint+boot/*,main/* classpath|Prefer java_outputs|Hermetic+deterministic builds
+missing @maven augmentor dep:declare bootstrap-core/app-model/jboss-logging|LinkageError:bootstrap version!=core-deployment or mixed lines|CDIProvider:missing -deployment|defs.bzl conflicting global:upgrade to 0.5.0|dup @QuarkusMain:upgrade>=0.3.0|Bazel9 CcInfo:rules_jvm_external 7.2+load rules explicitly|JDK25 security.manager:contrib_rules_jvm>=0.34.0|wrong JDK:--java_runtime_version|classes loaded twice:lib/main on system cp
 ##REFS
-repo:github.com/kinhluan/rules_quarkus|blog:2026-03-11-bazel-support-for-quarkus|quarkus.io/guides|bazel.build
+repo:github.com/kinhluan/rules_quarkus|e2e/consumer|CHANGELOG.md|AGENTS.md|blogs 2026-03-11,2026-03-12

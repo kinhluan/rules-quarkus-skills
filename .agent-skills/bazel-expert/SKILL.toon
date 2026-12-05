@@ -3,6 +3,10 @@ TOONv1 bazel-expert|keyword:bazel|platforms:gemini,claude,codex|cat:infrastructu
 Hermeticity:declared inputs only
 Granularity:small java_library/starlark rules
 Bzlmod:external deps management
+##VERSIONS
+Bazel 7.7.1+/8.6+/9|rules_java 9.9.0(remotejdk_21/25)|rules_jvm_external 7.2(6.x breaks Bazel 9)|version_conflict_policy="pinned"
+##BAZEL9
+No WORKSPACE|no native rule autoloading:load from @rules_java,@rules_shell|--reuse_sandbox_directories|contrib_rules_jvm>=0.34.0 for JDK24+
 ##STARLARK
 Rules>Macros for logic|Providers for complex data|depsets>lists for transitive deps
 ##PERF

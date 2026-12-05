@@ -1,7 +1,7 @@
 ---
 name: bazel-expert
 description: Expert knowledge for writing idiomatic Bazel rules, Starlark best practices, and build performance optimization. Use for Bazel build system questions.
-version: 1.2.0
+version: 1.3.0
 keywords: [bazel, starlark, monorepo, build-system, hermetic, build]
 ---
 
@@ -18,19 +18,33 @@ General Bazel & Starlark Expert Skill - Expert guidance on writing idiomatic Baz
 - **Bzlmod:** Always use Bzlmod for external dependency management
 - **Visibility:** Default `visibility = ["//visibility:private"]`, explicitly widen only as needed
 
+## Bazel 9 Notes
+
+- **No WORKSPACE.** Bzlmod (`MODULE.bazel`) only.
+- **No native rule autoloading:** `java_library`, `java_binary`, `java_test`, `cc_*`, `sh_*`, `proto_*` must be
+  loaded from their rulesets, e.g. `load("@rules_java//java:defs.bzl", "java_library")`,
+  `load("@rules_shell//shell:sh_binary.bzl", "sh_binary")`. `native.sh_binary` is gone.
+- rules_jvm_external < 7 breaks on Bazel 9 (it pulls rules_android 0.6, which uses the removed native `CcInfo`).
+- `--experimental_reuse_sandbox_directories` is now `--reuse_sandbox_directories`.
+- For a ruleset, declare `bazel_compatibility = [">=7.7.1"]` (or your floor) in `module()` and test 7/8/9 in CI
+  with bazelisk: `USE_BAZEL_VERSION=9.x bazel test //...`.
+- JDK 24+ rejects `-Djava.security.manager=allow`; old `contrib_rules_jvm` test runners passed it. Use 0.34.0+.
+
 ## rules_java & Java Toolchains
 
 ### Toolchain Setup (Bzlmod)
 
 ```python
 # MODULE.bazel
-bazel_dep(name = "rules_java", version = "7.12.4")
+bazel_dep(name = "rules_java", version = "9.9.0")  # provides remotejdk_21 and remotejdk_25
+```
 
-java_toolchains = use_extension("@rules_java//java:extensions.bzl", "toolchains")
-java_toolchains.toolchain(version = "21")
-use_repo(java_toolchains, "remotejdk21_linux")
-
-register_toolchains("@remotejdk21_linux//:jdk")
+```bash
+# .bazelrc - pick language level and JDKs; rules_java registers the remote JDK toolchains
+build --java_language_version=21          # or 25
+build --java_runtime_version=remotejdk_21 # or remotejdk_25
+build --tool_java_language_version=21
+build --tool_java_runtime_version=remotejdk_21
 ```
 
 ### BUILD.bazel Examples
@@ -94,18 +108,19 @@ java_library(
 
 ```python
 # MODULE.bazel
-bazel_dep(name = "rules_jvm_external", version = "6.6")
+bazel_dep(name = "rules_jvm_external", version = "7.2")  # 7.x needs Bazel 7.7.1+/8.6+/9
 
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "maven",
     artifacts = [
-        "io.quarkus:quarkus-arc:3.20.1",
-        "io.quarkus:quarkus-rest:3.20.1",
+        "io.quarkus:quarkus-arc:3.40.1.2",
+        "io.quarkus:quarkus-rest:3.40.1.2",
         "com.google.guava:guava:33.4.0-jre",
     ],
     fetch_sources = True,
     lock_file = "//:maven_install.json",
+    version_conflict_policy = "pinned",  # explicit pins win over transitive versions
 )
 use_repo(maven, "maven")
 ```
@@ -116,7 +131,7 @@ use_repo(maven, "maven")
 maven.install(
     name = "maven",
     bom_imports = [
-        "io.quarkus.platform:quarkus-bom:3.20.1",
+        "io.quarkus.platform:quarkus-bom:3.40.1.2",
     ],
     artifacts = [
         # Versions managed by BOM - no version needed

@@ -1,7 +1,7 @@
 ---
 name: bazel-monorepo-expert
 description: Expert knowledge for managing large-scale Bazel monorepos with multiple services, shared libraries, and cross-cutting concerns. Use for workspace structure, visibility, and dependency management.
-version: 1.0.0
+version: 1.1.0
 keywords: [bazel, monorepo, workspace, multi-service, visibility, dependency-graph, rules]
 ---
 
@@ -241,17 +241,20 @@ dependency_check = rule(
 
 ```python
 # MODULE.bazel
-bazel_dep(name = "rules_jvm_external", version = "6.6")
+bazel_dep(name = "rules_jvm_external", version = "7.2")  # 7.x required for Bazel 9
+
+QUARKUS_VERSION = "3.40.1.2"  # LTS; one version for the whole monorepo
 
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "maven",
     artifacts = [
-        "io.quarkus:quarkus-arc:3.20.1",
-        "io.quarkus:quarkus-rest:3.20.1",
+        "io.quarkus:quarkus-arc:%s" % QUARKUS_VERSION,
+        "io.quarkus:quarkus-rest:%s" % QUARKUS_VERSION,
         "com.google.guava:guava:33.4.0-jre",
     ],
     lock_file = "//:maven_install.json",  # Pin all versions
+    version_conflict_policy = "pinned",   # explicit pins beat transitive versions
 )
 use_repo(maven, "maven")
 ```
@@ -262,38 +265,75 @@ use_repo(maven, "maven")
 
 ### Shared Build Macros
 
+Wrap `quarkus_application` from kinhluan/rules_quarkus instead of hand-rolling `java_binary`: a plain
+`java_binary` with `main_class = "io.quarkus.runner.GeneratedMain"` skips augmentation, so the class does
+not exist and the app cannot start. The macro below only fixes the org-wide defaults.
+
 ```python
 # tools/build_defs.bzl
-def quarkus_service(name, srcs, deps, main_class = None, **kwargs):
-    """Macro for standard Quarkus service setup."""
-    java_library(
-        name = name + "-lib",
+load("@contrib_rules_jvm//java:defs.bzl", "java_test_suite")  # use >= 0.34.0 on JDK 24+ / Bazel 9
+load("@rules_quarkus//quarkus:defs.bzl", "quarkus_application")
+
+_BASE_DEPS = [
+    "@maven//:io_quarkus_quarkus_core",
+    "@maven//:jakarta_inject_jakarta_inject_api",
+]
+_BASE_RUNTIME = [
+    "@maven//:io_quarkus_quarkus_arc",
+    "@maven//:io_quarkus_quarkus_rest",
+    "@maven//:io_quarkus_quarkus_vertx_http",
+]
+_BASE_DEPLOYMENT = [
+    "@maven//:io_quarkus_quarkus_arc_deployment",
+    "@maven//:io_quarkus_quarkus_rest_deployment",
+    "@maven//:io_quarkus_quarkus_vertx_http_deployment",
+]
+
+def quarkus_service(
+        name,
+        srcs,
+        deps = [],
+        runtime_extensions = [],
+        deployment_extensions = [],
+        main_class = "io.quarkus.runner.GeneratedMain",
+        jvm_flags = [],
+        **kwargs):
+    """Org-standard Quarkus service: rules_quarkus app + plain unit tests."""
+    quarkus_application(
+        name = name,
         srcs = srcs,
-        deps = deps + [
-            "@maven//:io_quarkus_quarkus_core",
-            "@maven//:jakarta_inject",
-        ],
-        visibility = ["//services/..."],
+        resources = native.glob(["src/main/resources/**/*"]),
+        deps = _BASE_DEPS + deps,
+        runtime_extensions = _BASE_RUNTIME + runtime_extensions,
+        deployment_extensions = _BASE_DEPLOYMENT + deployment_extensions,
+        main_class = main_class,
+        jvm_flags = ["-Djava.util.logging.manager=org.jboss.logmanager.LogManager"] + jvm_flags,
         **kwargs
     )
 
-    java_binary(
-        name = name,
-        main_class = main_class or "io.quarkus.runner.GeneratedMain",
-        runtime_deps = [":" + name + "-lib"],
-        visibility = ["//visibility:public"],
-    )
-
-    java_test(
-        name = name + "-test",
-        srcs = native.glob(["src/test/java/**/*.java"]),
-        test_class = "com.example." + name.replace("-", ".") + ".TestSuite",
-        deps = [
-            ":" + name + "-lib",
-            "@maven//:io_quarkus_quarkus_junit5",
-        ],
-    )
+    # Plain JUnit 5 tests against <name>_lib. @QuarkusTest needs the Quarkus test framework
+    # bootstrap, which rules_quarkus does not support yet (planned): run those with Maven/Gradle.
+    tests = native.glob(["src/test/java/**/*Test.java"], allow_empty = True)
+    if tests:
+        java_test_suite(
+            name = name + "-test",
+            srcs = tests,
+            runner = "junit5",
+            deps = [
+                ":" + name + "_lib",
+                "@maven//:org_junit_jupiter_junit_jupiter_api",
+            ],
+            runtime_deps = [
+                "@maven//:org_junit_jupiter_junit_jupiter_engine",
+                "@maven//:org_junit_platform_junit_platform_launcher",
+                "@maven//:org_junit_platform_junit_platform_reporting",
+            ],
+        )
 ```
+
+Each runtime extension added per service needs its `-deployment` twin in `deployment_extensions`.
+`<name>_lib` is created by `quarkus_application` with private visibility, so the tests must live in the
+same package (they do: the macro creates both).
 
 ### Using the Macro
 
@@ -310,6 +350,8 @@ quarkus_service(
         "//libs/auth:auth",
         "@maven//:io_quarkus_quarkus_hibernate_orm_panache",
     ],
+    runtime_extensions = ["@maven//:io_quarkus_quarkus_hibernate_orm_panache"],
+    deployment_extensions = ["@maven//:io_quarkus_quarkus_hibernate_orm_panache_deployment"],
 )
 ```
 

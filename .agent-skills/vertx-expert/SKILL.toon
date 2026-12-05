@@ -2,7 +2,9 @@ TOONv1 vertx-expert|keyword:vertx|platforms:gemini,claude,codex|cat:backend
 ##OVERVIEW
 Reactive Foundation Expert|Specialized in Eclipse Vert.x event-driven ecosystem
 ##CORE_MANDATES
-EventLoop:Don't block!Use executeBlocking()|Polyglot:Event Bus for decoupling|Async:Future,Promise,Handler patterns|Concurrency:Verticle instances/single-threaded model
+EventLoop:Don't block!executeBlocking(Callable)|Polyglot:Event Bus for decoupling|Async:Future,Promise(Vert.x 5:no callback overloads)|Concurrency:Verticle instances/single-threaded model
+##VERTX5(Quarkus 4;Quarkus 3=Vert.x 4.5)
+Future-only API|executeBlocking(Callable)->Future|VerticleBase Future<?> start()|Future.all/any/join replace CompositeFuture|rx-java2,Sync removed->Mutiny bindings|never mix Vert.x major with wrong Quarkus line
 ##COMPONENTS
 Web:Non-blocking HTTP APIs|EventBus:Distributed messaging/horizontal scaling|Clients:Reactive DB(MySQL,PG,Redis) & Kafka|Context:Thread-local async storage
 ##QUARKUS
@@ -12,4 +14,4 @@ Patterns:Circuit Breaker,Service Discovery|Clustering:Hazelcast,Infinispan for E
 ##TIPS
 Monitor BlockedThreadChecker|Prefer Vert.x Web Client|Use Vertx.currentContext() for async state
 ##REFS
-vertx.io|vertx.io/docs/vertx-web/java|smallrye.io/smallrye-mutiny
+vertx.io|vertx.io/docs/guides/vertx-5-migration-guide|vertx.io/docs/vertx-web/java|smallrye.io/smallrye-mutiny

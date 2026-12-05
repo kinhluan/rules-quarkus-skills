@@ -1,15 +1,15 @@
 ---
 name: rules-quarkus
-description: Expert knowledge for building Quarkus applications with Bazel using the rules_quarkus build system. Use when user asks about Quarkus+Bazel builds, augmentation, or troubleshooting.
-version: 1.3.0
-keywords: [rules-quarkus, bazel, quarkus, build, integration, starlark]
+description: Expert knowledge for building Quarkus applications with Bazel using kinhluan/rules_quarkus (v0.5.x). Use when user asks about Quarkus+Bazel builds, MODULE.bazel setup, augmentation, the persistent worker, or troubleshooting.
+version: 2.0.0
+keywords: [rules-quarkus, bazel, quarkus, build, integration, starlark, bzlmod]
 ---
 
 # rules-quarkus
 
 > Keyword: rules-quarkus | Platforms: gemini,claude,codex
 
-Expert AI Agent Skill for **rules_quarkus** - Native Bazel integration for Quarkus that reconciles Quarkus's dynamic build-time "Augmentation" phase with Bazel's hermetic, deterministic build system.
+Expert AI Agent Skill for **rules_quarkus** - Bazel rules that build Quarkus applications as fast-jar apps, with Quarkus "Augmentation" run as a hermetic, cacheable Bazel action (in a persistent worker).
 
 **Solves:** [Quarkus Issue #11305](https://github.com/quarkusio/quarkus/issues/11305) (open since early 2020)
 
@@ -17,14 +17,38 @@ Expert AI Agent Skill for **rules_quarkus** - Native Bazel integration for Quark
 
 - **Source:** https://github.com/kinhluan/rules_quarkus
 - **Maintainers:** @kinhluan, @tructxn, @Nhannguyenus24
+- **This skill tracks:** rules_quarkus **v0.5.0**
+
+> ⚠️ **Not the BCR `rules_quarkus`.** The module named `rules_quarkus` on the Bazel Central Registry is
+> [quarkusio/quarkus-bazel-rules](https://github.com/quarkusio/quarkus-bazel-rules), a different project.
+> kinhluan/rules_quarkus installs with `git_override`. Never use both in one workspace: they share the module name.
 
 ## Requirements
 
 | Component | Version |
 |-----------|---------|
-| Bazel | 7.x+ |
-| Java | 21 |
-| Quarkus | 3.20.1 |
+| Bazel | **7.7.1+, 8.6+ or 9**, Bzlmod only (no WORKSPACE). Floor set by rules_jvm_external 7 |
+| rules_jvm_external | **7.2** (6.x breaks on Bazel 9: it pulls rules_android 0.6, which uses the removed native `CcInfo`) |
+| rules_java | 9.9.0 (provides `remotejdk_25`) |
+| Java | **21 or 25** |
+| Quarkus | **3.40.1.2 LTS** (tested default) or **4.0.0** (experimental) |
+
+## Status (what exists vs. what does NOT)
+
+| Feature | Status |
+|---|---|
+| Compile, augment, run a Quarkus app (fast-jar layout) | ✅ |
+| Augmentation in a persistent worker (JSON protocol) | ✅ |
+| `quarkus_library` shared between apps, CDI beans discovered | ✅ |
+| Remote debugging (`--debug`, JDWP) | ✅ |
+| `bazel coverage` (Jacoco on the augmentation classpath) | ✅ |
+| No Maven artifacts added to the user's `@maven`; augmentation never downloads | ✅ |
+| `@QuarkusTest` as a Bazel test target | ❌ planned |
+| Choosing the Quarkus line from a consumer's `MODULE.bazel` | ❌ planned (pin your own versions) |
+| Dev mode (live reload) | ❌ not planned. Use `ibazel run` |
+| **Native image, uber-jar** | ❌ **not planned.** There is no `native = True` attribute and no `//native` target |
+
+**Never invent attributes or targets.** If the user asks for native image, `@QuarkusTest` targets or dev mode, say they are not supported and offer the workaround (Maven/Gradle for native and `@QuarkusTest`, `ibazel` for reload).
 
 ---
 
@@ -34,117 +58,77 @@ Expert AI Agent Skill for **rules_quarkus** - Native Bazel integration for Quark
 
 ### 1. Source of Truth: Always Consult the Repository
 
-When you encounter questions, errors, or scenarios NOT covered in this skill, **go directly to the source repository** before guessing:
-
-- **Repository:** https://github.com/kinhluan/rules_quarkus
-- **Key files to read:**
+When a question is not covered here, read the repository before guessing.
 
 | File | What you'll learn |
 |------|-------------------|
-| `quarkus/quarkus.bzl` | Macro signatures: `quarkus_application`, `quarkus_library` - all attributes, defaults |
-| `quarkus/quarkus_bootstrap.bzl` | Augmentation rule internals - how JARs are collected and augmentor runs |
-| `quarkus/quarkus_runner.bzl` | Runner script generation - runfiles resolution, `QuarkusEntryPoint` launch |
-| `examples/hello-world/BUILD.bazel` | Working BUILD.bazel with correct deps/extensions/main_class |
-| `examples/demo-extensions/BUILD.bazel` | Multi-extension example (Tier 1-5) |
-| `MODULE.bazel` | **Critical:** All tested artifacts + required `exclusions` for deployment deps |
-| `.bazelrc` | Required Java 21 build flags |
-| `README.md` | Latest quick start, version requirements |
-| `CHANGELOG.md` | Breaking changes between versions |
+| `e2e/consumer/MODULE.bazel`, `e2e/consumer/BUILD.bazel` | **The canonical user setup.** CI builds and runs it. When the README and `e2e/consumer` disagree, `e2e/consumer` is right |
+| `quarkus/defs.bzl` | Public API (re-exports `quarkus_application`, `quarkus_library`). Always load from here |
+| `quarkus/quarkus.bzl` | Macro signatures, attributes, generated targets |
+| `quarkus/quarkus_bootstrap.bzl` | Augmentation rule: param file, worker execution, output tree artifact |
+| `quarkus/quarkus_runner.bzl` | Launcher: runfiles resolution, JDK from runfiles, `--debug` handling |
+| `tools/src/main/java/io/quarkus/bazel/bootstrap/` | Augmentor (`BootstrapAugmentor`, `WorkerLoop`) |
+| `MODULE.bazel` (`_PROFILES`) | Versions pinned per Quarkus line (Vert.x, Jandex, ASM, CDI API, Quarkiverse), plus exclusions used by the examples |
+| `examples/hello-world`, `examples/demo-extensions` | Working BUILD files; demo-extensions is the list of extensions augmented in CI |
+| `CHANGELOG.md` | Breaking changes between versions (read before any upgrade) |
 
 **How to access:**
 ```bash
-# Read specific files via raw GitHub URL
+# WebFetch: https://raw.githubusercontent.com/kinhluan/rules_quarkus/main/e2e/consumer/MODULE.bazel
 # WebFetch: https://raw.githubusercontent.com/kinhluan/rules_quarkus/main/quarkus/quarkus.bzl
-# WebFetch: https://raw.githubusercontent.com/kinhluan/rules_quarkus/main/MODULE.bazel
-
-# Or clone for full exploration
 git clone https://github.com/kinhluan/rules_quarkus.git /tmp/rules_quarkus
 ```
 
-**When to consult the repo:**
-- Adding an extension not listed in this skill → check `MODULE.bazel` for exact artifact + exclusions
-- Build error you can't diagnose → read `quarkus_bootstrap.bzl` to understand the pipeline
-- New version of rules_quarkus → read `CHANGELOG.md` for breaking changes
-- Unsure about macro parameters → read `quarkus/quarkus.bzl` for actual function signature
-
 ### 2. Troubleshooting Strategy: Read Source → Check Issues → File Issue
-
-When a Bazel build fails with rules_quarkus, follow this escalation path:
 
 ```
 Build failed?
 │
-├── Step 1: Fix with knowledge in this skill
-│   Use the "Troubleshooting Workflows" section below.
-│   Most errors (80%+) are: missing deployment extension, missing exclusions,
-│   missing main_class, or wrong artifact name.
+├── Step 1: Fix with the "Troubleshooting Workflows" section below.
+│   Most errors are: missing -deployment module, missing augmentor deps
+│   (quarkus-bootstrap-core / -app-model / jboss-logging), version mismatch
+│   between bootstrap and core-deployment, or wrong artifact label.
 │
-├── Step 2: Read rules_quarkus source to understand the gap
-│   WebFetch the relevant .bzl file and read the implementation.
-│   Key comparison points:
-│   - quarkus_bootstrap.bzl: How are JARs collected? (app vs runtime vs deployment)
-│   - quarkus_runner.bzl: How is the run script generated? (runfiles resolution)
-│   - MODULE.bazel: What exclusions are needed for this extension?
+├── Step 2: Read rules_quarkus source (quarkus_bootstrap.bzl, quarkus_runner.bzl,
+│   the augmentor Java code) and compare with e2e/consumer.
 │
-├── Step 3: Search existing GitHub issues
-│   Search: https://github.com/kinhluan/rules_quarkus/issues
-│   Look for: similar error messages, extension names, Quarkus version conflicts.
-│   │
-│   ├── Found matching issue → Follow the workaround or note it's known.
-│   └── No matching issue → Go to Step 4.
+├── Step 3: Search https://github.com/kinhluan/rules_quarkus/issues
 │
-├── Step 4 (optional): Cross-reference with Maven to isolate the problem
-│   Only do this if you need to PROVE the issue is in rules_quarkus (not user code):
-│     mvn clean compile quarkus:build
-│   Maven ALSO fails → fix Quarkus code first (use quarkus-expert skill).
-│   Maven succeeds → confirmed rules_quarkus issue → Go to Step 5.
+├── Step 4 (optional): Prove it is Bazel-specific: `mvn clean package` with the same
+│   extensions. Maven fails too → Quarkus/user issue (use quarkus-expert).
 │
-└── Step 5: Recommend filing an issue
-    → See "When to File an Issue" section below.
+└── Step 5: Recommend filing an issue (template below).
 ```
 
 ### 3. When to File an Issue
 
 **Issue URL:** https://github.com/kinhluan/rules_quarkus/issues/new
 
-**Recommend filing when:**
-- An extension works correctly with Maven/Gradle but fails with rules_quarkus
-- The augmentation phase produces errors not related to user configuration
-- A new Quarkus version breaks existing rules_quarkus builds
-- ClassLoader or classpath issues specific to the Bazel integration
-- Missing features (native image support, dev mode, multi-module)
+**File when:** an extension works with Maven/Gradle but fails in augmentation under rules_quarkus; a new Quarkus release breaks the rules; ClassLoader/classpath issues specific to the Bazel integration; non-deterministic augmentation output (cache misses).
 
-**Do NOT recommend filing when:**
-- User forgot a deployment extension or exclusions (common config mistake)
-- Java compilation error (not a rules_quarkus issue)
-- Missing `RULES_JVM_EXTERNAL_REPIN=1` after changing deps
-- Wrong artifact name mapping
-
-**Issue template to suggest:**
+**Do NOT file when:** a `-deployment` module or an augmentor dependency is missing, the Maven repo is not named `maven`, artifacts were not re-pinned, or the label name is wrong. Also not for native image / `@QuarkusTest` targets / dev mode: they are known, planned or out of scope.
 
 ```markdown
 ## Description
 [What you're trying to do]
 
 ## Environment
-- rules_quarkus version: [e.g., 0.1.1]
-- Bazel version: [e.g., 7.5.0]
-- Quarkus version: [e.g., 3.20.1]
+- rules_quarkus version: [e.g., 0.5.0 or commit sha]
+- Bazel version: [e.g., 8.8.2]
+- Quarkus version: [e.g., 3.40.1.2]
+- Java version (--java_runtime_version): [e.g., remotejdk_21]
 - OS: [e.g., macOS 15, Ubuntu 24.04]
 
 ## Steps to Reproduce
-1. MODULE.bazel artifacts: [list]
+1. MODULE.bazel maven.install artifacts: [list]
 2. BUILD.bazel: [paste]
 3. Command: `bazel build //app`
 
-## Expected Behavior
-[What should happen]
-
-## Actual Behavior
-[Error output]
+## Expected / Actual Behavior
+[...]
 
 ## Maven Comparison (if applicable)
-[Does the same setup work with `mvn quarkus:build`? Paste working pom.xml if yes]
+[Does the same setup work with `mvn package`?]
 ```
 
 ---
@@ -156,294 +140,173 @@ Build failed?
 ```
 my-quarkus-app/
 ├── MODULE.bazel
-├── BUILD.bazel              # Root (may be empty)
-├── .bazelrc                 # Java 21 config (required)
-├── maven_install.json       # Generated lock file
-├── app/
-│   ├── BUILD.bazel          # quarkus_application target
-│   └── src/
-│       ├── main/
-│       │   ├── java/com/example/
-│       │   │   └── GreetingResource.java
-│       │   └── resources/
-│       │       └── application.properties
-│       └── test/
-│           └── java/com/example/
-│               └── GreetingResourceTest.java
-└── lib/                     # Optional shared library
-    ├── BUILD.bazel
-    └── src/main/java/...
+├── .bazelversion            # e.g. 8.8.2
+├── .bazelrc
+├── maven_install.json       # lock file (optional but recommended)
+├── BUILD.bazel
+└── src/main/
+    ├── java/com/example/GreetingResource.java
+    └── resources/application.properties
 ```
 
-### Step 2: .bazelrc (Required)
+### Step 2: .bazelrc
 
 ```bash
-# .bazelrc - Java 21 configuration (MUST have)
+# Java 21 (use 25 + remotejdk_25 to run on Java 25)
 build --java_language_version=21
 build --tool_java_language_version=21
 build --java_runtime_version=remotejdk_21
 build --tool_java_runtime_version=remotejdk_21
 
-# Performance
-build --experimental_reuse_sandbox_directories
-
-# Debugging
+build --reuse_sandbox_directories   # was --experimental_reuse_sandbox_directories
 build --verbose_failures
-build --color=yes
-build --show_timestamps
 ```
 
-### Step 3: MODULE.bazel
+### Step 3: MODULE.bazel (mirrors `e2e/consumer`)
 
 ```python
-module(
-    name = "my-quarkus-app",
-    version = "1.0.0",
-)
+module(name = "my-quarkus-app")
 
-# Java toolchain
-bazel_dep(name = "rules_java", version = "8.6.2")
-
-# rules_quarkus
-bazel_dep(name = "rules_quarkus", version = "0.1.1")
-archive_override(
+bazel_dep(name = "rules_quarkus", version = "0.5.0")
+git_override(
     module_name = "rules_quarkus",
-    urls = ["https://github.com/kinhluan/rules_quarkus/archive/refs/tags/v0.1.1.tar.gz"],
-    strip_prefix = "rules_quarkus-0.1.1",
+    remote = "https://github.com/kinhluan/rules_quarkus.git",
+    tag = "v0.5.0",  # or: commit = "<sha>"
 )
 
-# Maven dependencies
-bazel_dep(name = "rules_jvm_external", version = "6.5")
+bazel_dep(name = "rules_java", version = "9.9.0")
+bazel_dep(name = "rules_jvm_external", version = "7.2")
+
+QUARKUS_VERSION = "3.40.1.2"
 
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
-
-QUARKUS_VERSION = "3.20.1"
-
-# Runtime artifacts + core deployment (no exclusions needed for core/arc)
 maven.install(
-    name = "maven",
+    name = "maven",  # MUST be "maven": the augmentor reads its deps from @maven
     artifacts = [
-        # Quarkus Core (core-deployment does NOT pull Maven/Sisu transitives)
         "io.quarkus:quarkus-core:%s" % QUARKUS_VERSION,
-        "io.quarkus:quarkus-core-deployment:%s" % QUARKUS_VERSION,
-
-        # Quarkus ArC / CDI (arc-deployment does NOT pull Maven/Sisu transitives)
         "io.quarkus:quarkus-arc:%s" % QUARKUS_VERSION,
         "io.quarkus:quarkus-arc-deployment:%s" % QUARKUS_VERSION,
-
-        # Quarkus Bootstrap (required for augmentation)
+        "io.quarkus:quarkus-rest:%s" % QUARKUS_VERSION,
+        "io.quarkus:quarkus-rest-deployment:%s" % QUARKUS_VERSION,
+        "io.quarkus:quarkus-vertx-http:%s" % QUARKUS_VERSION,
+        "io.quarkus:quarkus-vertx-http-deployment:%s" % QUARKUS_VERSION,
+        "jakarta.ws.rs:jakarta.ws.rs-api:4.0.0",
+        # Required by the rules_quarkus augmentor, at the SAME Quarkus version:
         "io.quarkus:quarkus-bootstrap-core:%s" % QUARKUS_VERSION,
         "io.quarkus:quarkus-bootstrap-app-model:%s" % QUARKUS_VERSION,
-        "io.quarkus:quarkus-bootstrap-runner:%s" % QUARKUS_VERSION,
-        "io.quarkus:quarkus-builder:%s" % QUARKUS_VERSION,
-
-        # Quarkus REST (runtime only - deployment needs exclusions, see below)
-        "io.quarkus:quarkus-rest:%s" % QUARKUS_VERSION,
-        "io.quarkus:quarkus-vertx-http:%s" % QUARKUS_VERSION,
-
-        # Gizmo (bytecode generation) + Jandex (indexing)
-        "io.quarkus.gizmo:gizmo:1.8.0",
-        "io.smallrye:jandex:3.2.3",
-
-        # Vert.x
-        "io.vertx:vertx-core:4.5.11",
-        "io.vertx:vertx-web:4.5.11",
-
-        # Jakarta APIs
-        "jakarta.enterprise:jakarta.enterprise.cdi-api:4.1.0",
-        "jakarta.inject:jakarta.inject-api:2.0.1",
-        "jakarta.annotation:jakarta.annotation-api:3.0.0",
-        "jakarta.ws.rs:jakarta.ws.rs-api:4.0.0",
-
-        # Logging
-        "org.jboss.logging:jboss-logging:3.6.1.Final",
-        "org.jboss.logmanager:jboss-logmanager:3.0.6.Final",
+        "org.jboss.logging:jboss-logging:3.6.3.Final",
     ],
-    fetch_sources = True,
-    generate_compat_repositories = True,
-    repositories = [
-        "https://repo1.maven.org/maven2",
-    ],
+    repositories = ["https://repo1.maven.org/maven2"],
+    version_conflict_policy = "pinned",
 )
-
-# ============================================================
-# Deployment extensions that pull Maven/Sisu transitives
-# MUST use maven.artifact() with exclusions.
-# Note: quarkus-core-deployment and quarkus-arc-deployment
-# do NOT have these transitives, so they can stay in artifacts[].
-# ============================================================
-maven.artifact(
-    artifact = "quarkus-rest-deployment",
-    exclusions = [
-        "org.eclipse.sisu:org.eclipse.sisu.plexus",
-        "org.apache.maven:maven-plugin-api",
-        "org.apache.maven:maven-xml-impl",
-        "org.codehaus.plexus:plexus-xml",
-    ],
-    group = "io.quarkus",
-    version = QUARKUS_VERSION,
-)
-
-maven.artifact(
-    artifact = "quarkus-vertx-http-deployment",
-    exclusions = [
-        "org.eclipse.sisu:org.eclipse.sisu.plexus",
-        "org.apache.maven:maven-plugin-api",
-        "org.apache.maven:maven-xml-impl",
-        "org.codehaus.plexus:plexus-xml",
-    ],
-    group = "io.quarkus",
-    version = QUARKUS_VERSION,
-)
-
 use_repo(maven, "maven")
 ```
 
-### Step 4: app/BUILD.bazel
+**Since v0.5.0 rules_quarkus adds nothing to your `@maven`.** Every artifact in the workspace is one you declared (your lockfile, pins and CVE/license scans see the full list). Consequences:
+- Name the repository `maven`.
+- Declare `quarkus-bootstrap-core` and `quarkus-bootstrap-app-model` at **your** Quarkus version, plus `jboss-logging`. A mismatch with `quarkus-core-deployment` causes class loading errors during augmentation.
+- Declare every `-deployment` module your extensions need. Augmentation runs **offline** (`setOffline(true)`); a missing jar is a build error, never a download.
+- If you relied on an artifact that rules_quarkus ≤0.4 leaked into `@maven` (Kafka, gRPC, JUnit, ...), declare it yourself.
+
+`git_override` only takes effect in the **root** module. `bazel_dep` still needs a `version`, but the override decides the code that is fetched.
+
+### Step 4: BUILD.bazel
 
 ```python
-load("@rules_quarkus//quarkus:quarkus.bzl", "quarkus_application")
+load("@rules_quarkus//quarkus:defs.bzl", "quarkus_application")
 
 quarkus_application(
-    name = "app",
+    name = "my-app",
     srcs = glob(["src/main/java/**/*.java"]),
     resources = glob(["src/main/resources/**/*"]),
-
-    # API-only dependencies (compile against, not Quarkus extensions)
-    deps = [
+    main_class = "io.quarkus.runner.GeneratedMain",  # or your @QuarkusMain class
+    deps = [  # what your source code imports
         "@maven//:io_quarkus_quarkus_core",
-        "@maven//:jakarta_enterprise_jakarta_enterprise_cdi_api",
         "@maven//:jakarta_inject_jakarta_inject_api",
         "@maven//:jakarta_ws_rs_jakarta_ws_rs_api",
+        "@maven//:jakarta_enterprise_jakarta_enterprise_cdi_api",  # Quarkus 4: jakarta_cdi_jakarta_cdi_api
     ],
-
-    # Quarkus runtime extensions
     runtime_extensions = [
         "@maven//:io_quarkus_quarkus_arc",
         "@maven//:io_quarkus_quarkus_rest",
         "@maven//:io_quarkus_quarkus_vertx_http",
     ],
-
-    # Quarkus deployment modules (for augmentation)
     deployment_extensions = [
         "@maven//:io_quarkus_quarkus_arc_deployment",
         "@maven//:io_quarkus_quarkus_rest_deployment",
         "@maven//:io_quarkus_quarkus_vertx_http_deployment",
     ],
-
-    # REQUIRED: Main class for Quarkus apps
-    main_class = "io.quarkus.runner.GeneratedMain",
-
-    # JVM flags
-    jvm_flags = [
-        "-Xmx512m",
-        "-Djava.util.logging.manager=org.jboss.logmanager.LogManager",
-    ],
-
-    visibility = ["//visibility:public"],
+    # Since 0.3.0 the runner no longer adds this flag itself:
+    jvm_flags = ["-Djava.util.logging.manager=org.jboss.logmanager.LogManager"],
 )
 ```
 
-### Step 5: lib/BUILD.bazel (shared library)
+Always load from **`defs.bzl`**. (In 0.3.0 and 0.4.0 `defs.bzl` failed with "conflicting global declaration of 'quarkus_application'"; fixed in 0.5.0. Do not work around it by loading `quarkus.bzl`, upgrade instead.)
+
+### Step 5: Shared library
 
 ```python
-load("@rules_quarkus//quarkus:quarkus.bzl", "quarkus_library")
+load("@rules_quarkus//quarkus:defs.bzl", "quarkus_library")
 
 quarkus_library(
     name = "common",
     srcs = glob(["src/main/java/**/*.java"]),
-    deps = [
-        "@maven//:io_quarkus_quarkus_arc",
-        "@maven//:jakarta_inject_jakarta_inject_api",
-    ],
+    deps = ["@maven//:jakarta_inject_jakarta_inject_api"],
+    extensions = ["@maven//:io_quarkus_quarkus_arc"],  # added to deps
     visibility = ["//visibility:public"],
 )
 ```
 
+Internal Bazel JARs are registered with `quarkus.index-dependency` automatically, so CDI beans in a `quarkus_library` are discovered without `beans.xml` or a Jandex index.
+
 ### Step 6: Build and Run
 
 ```bash
-# Build the application
-bazel build //app
-
-# Run the application (two methods)
-bazel run //app                     # Method 1: via bazel run
-./bazel-bin/app/app                 # Method 2: run the generated script directly
-
-# Verify it works
+bazel run //:my-app                         # build, augment, start on :8080
 curl http://localhost:8080/hello
+bazel build //:my-app && bazel-bin/my-app   # run the built launcher directly
 ```
 
 ---
 
 ## Operational Commands
 
-### Build
+### Build / Run
 
 ```bash
-# Build single target
-bazel build //app
+bazel build //:my-app --ui_event_filters=-warning,-info,-debug
+bazel build //:my-app --sandbox_debug --verbose_failures   # debug augmentation
 
-# Build everything
-bazel build //...
+bazel run //:my-app -- -Dquarkus.http.port=9090   # args after -- go to the app
+QUARKUS_PROFILE=staging bazel run //:my-app        # env is inherited by bazel run
 
-# Build with verbose output (for debugging augmentation)
-bazel build //app --sandbox_debug --verbose_failures
-
-# Suppress noisy output
-bazel build //app --ui_event_filters=-warning,-info,-debug
+# Run on Java 25 (compile and runtime JDK)
+bazel run //:my-app --java_language_version=25 --java_runtime_version=remotejdk_25
 ```
 
-### Run
+The launcher runs on the JDK **Bazel resolved** (`--java_runtime_version`), shipped in its runfiles. `JAVA_HOME` and `PATH` no longer choose the JDK (since 0.4.0). Augmentation runs on the tool JDK (`--tool_java_runtime_version`) and may stay on 21 even for a Java 25 app: reading Java 25 class files depends on ASM/Jandex versions, not on the JDK.
+
+### Debugging
 
 ```bash
-# Run the Quarkus application (starts HTTP server)
-bazel run //app
-
-# Run with Quarkus config override
-bazel run //app -- -Dquarkus.http.port=9090
-bazel run //app -- -Dquarkus.datasource.jdbc.url=jdbc:postgresql://localhost:5432/mydb
-
-# Run with environment variables
-bazel run //app --action_env=QUARKUS_PROFILE=staging
-
-# Direct execution (after build)
-./bazel-bin/app/app
+bazel run //:my-app -- --debug                     # JDWP on :5005, suspended
+DEBUG=1 DEBUG_SUSPEND=n DEBUG_PORT=5006 bazel run //:my-app
 ```
 
-### Test
+`--debug` is consumed by the launcher and not passed to the app. Every other argument is.
+
+### Watch mode
 
 ```bash
-# Run all tests
-bazel test //...
-
-# Run tests for a specific module
-bazel test //app:all
-
-# Run a single test class
-bazel test //app:app-test --test_filter=com.example.GreetingResourceTest
-
-# Run tests with output on failure
-bazel test //app:all --test_output=errors
-
-# Run tests with full output (for debugging)
-bazel test //app:all --test_output=all
+ibazel run //:my-app   # bazel-watcher: rebuild + restart on change (no Quarkus dev mode)
 ```
 
 ### Dependency Management
 
 ```bash
-# Re-pin after adding/changing artifacts in MODULE.bazel
-RULES_JVM_EXTERNAL_REPIN=1 bazelisk run @maven//:pin
-
-# Query: what depends on a target?
-bazel query "rdeps(//..., //lib:common)"
-
-# Query: what does a target depend on?
-bazel query "deps(//app)" --output=graph
-
-# Check available Maven artifact target names
-bazel query @maven//:all | grep quarkus
+RULES_JVM_EXTERNAL_REPIN=1 bazel run @maven//:pin     # after changing maven.install
+bazel query @maven//:all | grep quarkus                # find artifact labels
+bazel query "deps(//:my-app)" --output=graph
 ```
 
 ---
@@ -452,227 +315,141 @@ bazel query @maven//:all | grep quarkus
 
 ### Adding a New Quarkus Extension
 
-Every Quarkus extension has **two** Maven artifacts: runtime + deployment. Most deployment artifacts need **exclusions** (see "Deployment Exclusions" section for which ones).
+Every extension is two Maven artifacts: runtime + `-deployment`.
 
 ```
-User says: "Add Hibernate ORM with Panache"
+User: "Add Hibernate ORM with Panache + PostgreSQL"
 
-Step 1: Add runtime artifact to MODULE.bazel maven.install() artifacts list:
-  "io.quarkus:quarkus-hibernate-orm-panache:%s" % QUARKUS_VERSION,
-  "io.quarkus:quarkus-jdbc-postgresql:%s" % QUARKUS_VERSION,
-
-Step 2: Add deployment artifact WITH exclusions:
-  maven.artifact(
-      artifact = "quarkus-hibernate-orm-panache-deployment",
-      exclusions = [
-          "org.eclipse.sisu:org.eclipse.sisu.plexus",
-          "org.apache.maven:maven-plugin-api",
-          "org.apache.maven:maven-xml-impl",
-          "org.codehaus.plexus:plexus-xml",
-      ],
-      group = "io.quarkus",
-      version = QUARKUS_VERSION,
-  )
-  maven.artifact(
-      artifact = "quarkus-jdbc-postgresql-deployment",
-      exclusions = [
-          "org.eclipse.sisu:org.eclipse.sisu.plexus",
-          "org.apache.maven:maven-plugin-api",
-          "org.apache.maven:maven-xml-impl",
-          "org.codehaus.plexus:plexus-xml",
-      ],
-      group = "io.quarkus",
-      version = QUARKUS_VERSION,
-  )
-
-Step 3: Re-pin
-  RULES_JVM_EXTERNAL_REPIN=1 bazelisk run @maven//:pin
-
-Step 4: Add to app/BUILD.bazel:
-  runtime_extensions = [
-      ...existing...,
-      "@maven//:io_quarkus_quarkus_hibernate_orm_panache",
-      "@maven//:io_quarkus_quarkus_jdbc_postgresql",
-  ],
-  deployment_extensions = [
-      ...existing...,
-      "@maven//:io_quarkus_quarkus_hibernate_orm_panache_deployment",
-      "@maven//:io_quarkus_quarkus_jdbc_postgresql_deployment",
-  ],
-
-Step 5: Rebuild
-  bazel build //app
+1. MODULE.bazel → maven.install(artifacts = [...]):
+     "io.quarkus:quarkus-hibernate-orm-panache:%s" % QUARKUS_VERSION,
+     "io.quarkus:quarkus-hibernate-orm-panache-deployment:%s" % QUARKUS_VERSION,
+     "io.quarkus:quarkus-jdbc-postgresql:%s" % QUARKUS_VERSION,
+     "io.quarkus:quarkus-jdbc-postgresql-deployment:%s" % QUARKUS_VERSION,
+2. Re-pin: RULES_JVM_EXTERNAL_REPIN=1 bazel run @maven//:pin
+3. BUILD.bazel: runtime module → runtime_extensions, -deployment → deployment_extensions,
+   APIs your code imports (e.g. jakarta.persistence) → deps.
+4. bazel build //:my-app
 ```
 
-### Critical: Deployment Exclusions
+### Deployment Exclusions (only when resolution breaks)
 
-**Why are exclusions needed?** Some Quarkus deployment JARs transitively pull in Maven/Sisu internals (because Quarkus's build tooling was designed for Maven). These create circular dependency errors in Bazel. The standard exclusion set is:
+`e2e/consumer` resolves `quarkus-rest-deployment` and `quarkus-vertx-http-deployment` **without** exclusions. The rules_quarkus repo's own `MODULE.bazel` still declares its deployment artifacts with `maven.artifact(..., exclusions = [...])` to keep Maven/Sisu build-tool internals off the classpath. Use the same set if Coursier reports conflicts or cycles from Maven/Sisu artifacts:
 
 ```python
-DEPLOYMENT_EXCLUSIONS = [
-    "org.eclipse.sisu:org.eclipse.sisu.plexus",
-    "org.apache.maven:maven-plugin-api",
-    "org.apache.maven:maven-xml-impl",
-    "org.codehaus.plexus:plexus-xml",
-]
-```
-
-**Which deployment artifacts need exclusions?**
-
-| Artifact | Needs exclusions? | Why |
-|----------|-------------------|-----|
-| `quarkus-core-deployment` | No | Core module, no Maven/Sisu transitives |
-| `quarkus-arc-deployment` | No | CDI processor, no Maven/Sisu transitives |
-| `quarkus-rest-deployment` | **Yes** | Pulls org.eclipse.sisu via build tooling |
-| `quarkus-vertx-http-deployment` | **Yes** | Pulls org.eclipse.sisu via build tooling |
-| Most other `*-deployment` | **Yes** | Assume yes unless verified in repo MODULE.bazel |
-
-**Rule of thumb:** If unsure, use `maven.artifact()` with exclusions. If it works without, you can simplify later. When in doubt, **read the repo MODULE.bazel** for the exact tested configuration.
-
-### Understanding `deps` vs `runtime_extensions` vs `deployment_extensions`
-
-```python
-quarkus_application(
-    # deps: API-only JARs you compile against. NOT Quarkus extensions.
-    # These are standard Java libraries and Jakarta APIs.
-    deps = [
-        "@maven//:jakarta_ws_rs_jakarta_ws_rs_api",     # JAX-RS annotations
-        "@maven//:jakarta_inject_jakarta_inject_api",     # @Inject
-        "@maven//:jakarta_enterprise_jakarta_enterprise_cdi_api",  # CDI
-        "@maven//:io_quarkus_quarkus_core",               # Quarkus core APIs
-        "//lib:common",                                    # Your own libraries
-    ],
-
-    # runtime_extensions: Quarkus extension JARs that run in production.
-    # These provide the actual implementation (CDI container, HTTP server, etc.)
-    runtime_extensions = [
-        "@maven//:io_quarkus_quarkus_arc",          # CDI implementation
-        "@maven//:io_quarkus_quarkus_rest",          # REST implementation
-        "@maven//:io_quarkus_quarkus_vertx_http",    # HTTP server
-    ],
-
-    # deployment_extensions: Quarkus extension JARs that run at BUILD TIME only.
-    # These generate optimized code during augmentation. NOT in final app.
-    deployment_extensions = [
-        "@maven//:io_quarkus_quarkus_arc_deployment",
-        "@maven//:io_quarkus_quarkus_rest_deployment",
-        "@maven//:io_quarkus_quarkus_vertx_http_deployment",
+maven.artifact(
+    group = "io.quarkus",
+    artifact = "quarkus-rest-deployment",
+    version = QUARKUS_VERSION,
+    exclusions = [
+        "org.eclipse.sisu:org.eclipse.sisu.plexus",
+        "org.apache.maven:maven-plugin-api",
+        "org.apache.maven:maven-xml-impl",
+        "org.codehaus.plexus:plexus-xml",
     ],
 )
 ```
 
-### Extension Name Mapping (Maven → Bazel target)
+### `deps` vs `runtime_deps` vs `runtime_extensions` vs `deployment_extensions`
 
-**Rule:** Replace `:` with `_`, replace `-` with `_`, prefix with `@maven//:`.
+| Attribute | On compile classpath | In final app | Use for |
+|---|---|---|---|
+| `deps` | ✅ | ✅ | What your sources import (Jakarta APIs, `quarkus-core`, your libs) |
+| `runtime_deps` | ❌ | ✅ | Runtime-only libs (JDBC drivers, ...). Changing them doesn't recompile the app |
+| `runtime_extensions` | ✅ | ✅ | Quarkus runtime extension modules |
+| `deployment_extensions` | ❌ | ❌ | Matching `-deployment` modules, augmentation only |
 
-| Maven artifact | Bazel target |
-|---------------|--------------|
-| `io.quarkus:quarkus-arc` | `@maven//:io_quarkus_quarkus_arc` |
-| `io.quarkus:quarkus-rest` | `@maven//:io_quarkus_quarkus_rest` |
+A label repeated across `deps`, `runtime_deps` and `runtime_extensions` is deduplicated.
+
+### Extension Name Mapping (Maven → Bazel label)
+
+Replace `.`, `:` and `-` with `_`, prefix with `@maven//:` (version dropped).
+
+| Maven artifact | Bazel label |
+|---|---|
 | `io.quarkus:quarkus-rest-jackson` | `@maven//:io_quarkus_quarkus_rest_jackson` |
 | `io.quarkus:quarkus-hibernate-orm-panache` | `@maven//:io_quarkus_quarkus_hibernate_orm_panache` |
-| `io.quarkus:quarkus-reactive-pg-client` | `@maven//:io_quarkus_quarkus_reactive_pg_client` |
 | `jakarta.ws.rs:jakarta.ws.rs-api` | `@maven//:jakarta_ws_rs_jakarta_ws_rs_api` |
-
-### Iterative Development Workflow
-
-```bash
-# Quarkus dev mode is NOT available with Bazel (requires Maven/Gradle plugin).
-# Instead, use Bazel's fast incremental builds:
-
-# Terminal 1: Build and run
-bazel run //app
-
-# Terminal 2: After code changes, rebuild (Bazel caches unchanged targets)
-bazel build //app && bazel run //app
-
-# ibazel (watch mode) - auto-rebuilds on file changes:
-# Install: go install github.com/bazelbuild/bazel-watcher/cmd/ibazel@latest
-ibazel run //app
-```
+| `jakarta.enterprise:jakarta.enterprise.cdi-api` (Quarkus 3) | `@maven//:jakarta_enterprise_jakarta_enterprise_cdi_api` |
+| `jakarta.cdi:jakarta.cdi-api` (Quarkus 4) | `@maven//:jakarta_cdi_jakarta_cdi_api` |
 
 ---
 
-## Architectural Mandates
+## Quarkus Versions (3.x LTS vs 4.x)
 
-### Three-Layer Transformation Pipeline
+The rules_quarkus repo pins one dependency profile per Quarkus line (`_PROFILES`, chosen by `QUARKUS_LINE` in **its own** `MODULE.bazel`). That switch applies to the repo's examples and CI only. **In your workspace, pin your Quarkus version in your own `maven.install`**, and keep the libraries Quarkus is sensitive to aligned with that release's BOM:
 
-| Layer | Rule | Purpose |
-|-------|------|---------|
-| **1. Compilation** | `java_library` | Compile source to bytecode, maximize caching efficiency |
-| **2. Augmentation** | `quarkus_bootstrap` | Aggregate dependency graph, construct `ApplicationModel`, execute `AugmentAction` in sandbox |
-| **3. Orchestration** | `quarkus_runner` | Generate shell script that resolves Bazel runfiles, launches via `QuarkusEntryPoint` |
+| | Line "3" (default) | Line "4" (experimental) |
+|---|---|---|
+| Quarkus | 3.40.1.2 LTS | 4.0.0 |
+| Vert.x | 4.5.35 | **5.2.3** |
+| Jandex / ASM | 3.6.0 / 9.10.1 | 3.6.1 / 9.11.1 |
+| CDI API | `jakarta.enterprise:jakarta.enterprise.cdi-api:4.1.0` | **`jakarta.cdi:jakarta.cdi-api:5.0.0`** |
+| Quarkiverse | unleash 1.15.0, langchain4j 1.13.3, tika 2.3.2 | unleash: none yet, langchain4j 2.0.0.Beta4, tika 4.0.0 |
 
-### How `quarkus_bootstrap` Works (Internal)
+Mixing lines (e.g. Vert.x 4 under Quarkus 4) breaks augmentation. On Quarkus 4, exclude the old `jakarta.enterprise:jakarta.enterprise.cdi-api` / `jakarta.enterprise.lang-model` coordinates: they are relocation POMs whose parent Coursier cannot resolve.
 
-The augmentation rule:
-1. Collects JARs from 3 sources via `JavaInfo` providers:
-   - **Application JARs** (user code from `srcs`)
-   - **Runtime JARs** (from `runtime_extensions` transitive deps)
-   - **Deployment JARs** (from `deployment_extensions` transitive deps)
-2. Passes JAR lists to the **augmentor tool** via parameter file (avoids "argument list too long")
-3. Produces an **augmented app directory** containing the processed `quarkus-app/` structure
+## Extensions: Tested vs Pinned
 
-### How `quarkus_runner` Works (Internal)
+| Extension | Augmented in CI |
+|---|---|
+| `quarkus-arc`, `quarkus-rest`, `quarkus-vertx-http` | ✅ hello-world, demo-extensions, e2e/consumer |
+| `quarkus-rest-jackson`, `quarkus-mutiny` | ✅ demo-extensions |
+| `quarkus-smallrye-health`, `quarkus-micrometer-registry-prometheus` | ✅ demo-extensions |
+| `quarkus-reactive-oracle-client`, `quarkus-reactive-mysql-client`, `quarkus-redis-client` | ❌ pinned only |
+| `quarkus-messaging-kafka`, `quarkus-messaging-rabbitmq`, `quarkus-grpc` | ❌ pinned only |
+| Quarkiverse `quarkus-unleash`, `quarkus-langchain4j-*`, `quarkus-tika` (groupId `io.quarkiverse.*`) | ❌ pinned only |
 
-The runner rule:
-1. Takes the augmented app directory from `quarkus_bootstrap`
-2. Generates a **shell script** that:
-   - Resolves Bazel runfiles (handles `RUNFILES_DIR`, `.runfiles/`, execroot fallbacks)
-   - Launches Java via `io.quarkus.bootstrap.runner.QuarkusEntryPoint`
-   - Passes user-defined `jvm_flags`
+Any extension should work once its runtime and `-deployment` artifacts are on the classpath; "pinned only" means nobody proved it in CI yet.
 
-### Why Two Artifact Types (Runtime + Deployment)?
+---
 
-Quarkus splits extensions into two JARs:
-- **Runtime** (`quarkus-rest`): Code that runs in production. Included in final app.
-- **Deployment** (`quarkus-rest-deployment`): Code that runs at **build time** during augmentation. NOT in final app.
+## Architecture
 
-In Maven/Gradle, the Quarkus plugin handles this split automatically. In Bazel, you must **declare both explicitly** because Bazel needs all inputs declared upfront (hermeticity).
+### Three-Layer Pipeline (targets created by `quarkus_application(name = "my-app")`)
 
-### Core Macros
+| Target | Rule | Purpose |
+|---|---|---|
+| `my-app_lib` | `java_library` (`-parameters`) | Only your classes. `runtime_deps` stay off the compile classpath |
+| `my-app_augmented` | `quarkus_bootstrap` | Builds an `ApplicationModel` from the Bazel classpath and runs the `QuarkusBootstrap` API (Jandex, CDI, config, bytecode). Output: tree artifact `my-app_augmented-quarkus-app/` (fast-jar: `lib/boot/`, `lib/main/`, `quarkus/`, `quarkus-run.jar`) |
+| `my-app` | `quarkus_runner` | Bash launcher: finds the app in runfiles, starts `QuarkusEntryPoint` with **only `lib/boot/`** on the system classpath; `RunnerClassLoader` loads `lib/main/` |
 
-#### `quarkus_application`
+### Augmentation internals worth knowing
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `name` | Yes | - | Target name |
-| `srcs` | No | `[]` | Java source files |
-| `resources` | No | `[]` | Config files (application.properties, etc.) |
-| `deps` | No | `[]` | API-only dependencies (Jakarta APIs, your libraries) |
-| `runtime_extensions` | No | `[]` | Quarkus runtime extension JARs |
-| `deployment_extensions` | No | `[]` | Quarkus deployment JARs (build-time only) |
-| `main_class` | **Yes** | - | Must be `"io.quarkus.runner.GeneratedMain"` for standard apps |
-| `jvm_flags` | No | `[]` | JVM arguments for runtime |
-| `visibility` | No | - | Bazel visibility |
+- Runs as a **persistent worker** (JSON protocol): JVM start-up and Quarkus bootstrap class loading are paid once per build, not per app. Worker stdout is the protocol; never print to the real stdout from augmentation code.
+- Only the app's own JAR is the application artifact (scanned for beans). Its transitive deps become runtime deps (fixes duplicate `@QuarkusMain`).
+- Bazel JARs sharing a filename (many `libbuild.jar`) are staged under unique names in `lib/main/`.
+- Args always go through a param file ("Argument list too long" is handled).
+- The augmentor's system classpath no longer contains `quarkus-core`, `quarkus-core-deployment`, `arc`, `arc-deployment`; they come from the application model only.
+- Output must be deterministic (same inputs → same bytes) or remote/disk caches miss.
+- `@bazel_tools//tools/jdk:JacocoCoverage` is on the augmentation classpath so `bazel coverage` works.
 
-#### `quarkus_library`
+### Why two artifact types (runtime + deployment)?
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `name` | Yes | - | Library name |
-| `srcs` | No | `[]` | Java source files |
-| `resources` | No | `[]` | Resource files |
-| `deps` | No | `[]` | Dependencies |
-| `extensions` | No | `[]` | Quarkus extensions used |
-| `visibility` | No | - | Bazel visibility |
+Maven/Gradle plugins resolve `-deployment` modules automatically from extension metadata. Bazel needs every input declared up front (hermeticity), so you list both.
 
-Wraps `java_library` with `-parameters` compiler flag for Quarkus compatibility.
+---
 
-## Extension Strategy (5-Tier Model)
+## Core Macros
 
-| Tier | Category | Runtime artifact | Deployment artifact |
-|------|----------|-----------------|-------------------|
-| Tier 1 (Core) | CDI, REST, HTTP | `quarkus-arc`, `quarkus-rest`, `quarkus-vertx-http` | `quarkus-arc-deployment`, `quarkus-rest-deployment`, `quarkus-vertx-http-deployment` |
-| Tier 2 (Data) | Reactive DB | `quarkus-reactive-oracle-client`, `quarkus-reactive-mysql-client`, `quarkus-redis-client` | Append `-deployment` |
-| Tier 3 (Messaging) | Async | `quarkus-messaging-kafka`, `quarkus-messaging-rabbitmq`, `quarkus-grpc` | Append `-deployment` |
-| Tier 4 (Observability) | Monitoring | `quarkus-micrometer-registry-prometheus`, `quarkus-smallrye-health` | Append `-deployment` |
-| Tier 5 (Quarkiverse) | Community | `quarkus-unleash`, `quarkus-langchain4j-openai`, `quarkus-tika` | Append `-deployment` (note: different groupId for Quarkiverse) |
+### `quarkus_application`
 
-**Quarkiverse groupIds differ:**
-- `io.quarkiverse.unleash:quarkus-unleash:1.10.0` (not `io.quarkus`)
-- `io.quarkiverse.langchain4j:quarkus-langchain4j-openai:0.26.1`
-- `io.quarkiverse.tika:quarkus-tika:2.1.0`
+| Parameter | Required | Description |
+|---|---|---|
+| `name` | Yes | `bazel run :name` starts the app |
+| `srcs`, `resources` | No | Sources and resources (`application.properties`, ...) |
+| `main_class` | **Yes** | `"io.quarkus.runner.GeneratedMain"` or your `@QuarkusMain` class. Fails fast if missing |
+| `deps` | No | Compile-time deps (what sources import) |
+| `runtime_deps` | No | Runtime-only deps, off the compile classpath |
+| `runtime_extensions` | No | Quarkus runtime extension modules |
+| `deployment_extensions` | No | Matching `-deployment` modules (augmentation only) |
+| `jvm_flags` | No | JVM flags for the launcher |
+| `data` | No | Runtime files available to `bazel run` |
+| `plugins` | No | Annotation processors (e.g. Lombok) |
+| `visibility`, `tags` | No | Standard |
+
+### `quarkus_library`
+
+`java_library` with `-parameters`: `name`, `srcs`, `resources`, `deps`, `extensions` (appended to `deps`), `visibility`, `tags`.
 
 ---
 
@@ -683,104 +460,115 @@ Wraps `java_library` with `-parameters` compiler flag for Quarkus compatibility.
 ```
 Build failed?
 │
-├── "Unable to locate CDIProvider" or ClassNotFoundException
-│   → Missing deployment extension. Check every runtime_extension has matching deployment_extension.
-│   → Did you add exclusions for the deployment artifact? (See "Deployment Exclusions")
-│   → Read quarkus_bootstrap.bzl to verify ClassLoader setup.
+├── "no such package '@maven//...'" / "no such target" for an augmentor dep
+│   → v0.5.0+: declare quarkus-bootstrap-core, quarkus-bootstrap-app-model,
+│     jboss-logging in YOUR maven.install, and name the repo "maven".
 │
-├── "Argument list too long" (especially in CI)
-│   → Already handled internally via param files in quarkus_bootstrap.bzl.
-│   → If still occurring: read the latest quarkus_bootstrap.bzl from repo for fixes.
+├── NoSuchMethodError / ClassNotFoundException / LinkageError during augmentation
+│   → quarkus-bootstrap-* version ≠ quarkus-core-deployment version. Align them.
+│   → Mixed Quarkus lines (Vert.x 4 with Quarkus 4, wrong Jandex/ASM). Use the BOM versions.
+│   → version_conflict_policy = "pinned" so explicit pins win over transitives.
 │
-├── "Type not found in index" (Jandex)
-│   → Extension's beans not indexed. Ensure all source JARs are in augmentation classpath.
-│   → Read quarkus_bootstrap.bzl to check how JARs are collected.
+├── "Unable to locate CDIProvider" / missing build step / extension not applied
+│   → A runtime_extension has no matching deployment_extension (most common error).
+│
+├── "Missing artifact" / offline resolution error during augmentation
+│   → Augmentation never downloads. Add the jar to maven.install and re-pin.
+│
+├── "conflicting global declaration of 'quarkus_application'" loading defs.bzl
+│   → rules_quarkus 0.3.0/0.4.0 bug. Upgrade to v0.5.0.
+│
+├── Duplicate @QuarkusMain / MainClassBuildStep failure
+│   → Fixed in 0.3.0 (only the app JAR is the application artifact). Upgrade.
+│
+├── Coursier error resolving jakarta.cdi.parent (Quarkus 4)
+│   → Exclude jakarta.enterprise:jakarta.enterprise.cdi-api and .lang-model; use jakarta.cdi:jakarta.cdi-api.
+│
+├── Conflicts/cycles from org.eclipse.sisu / org.apache.maven artifacts
+│   → Declare that -deployment artifact with maven.artifact(..., exclusions = [...]) (see above).
+│
+├── Bazel 9: "CcInfo" / rules_android errors, or "name 'java_library' is not defined"
+│   → rules_jvm_external must be 7.2. Bazel 9 has no native rule autoloading:
+│     load rules from @rules_java//java:defs.bzl etc.
+│
+├── Bazel < 7.7.1 / 8.0-8.5: incompatible module error
+│   → rules_quarkus declares bazel_compatibility = [">=7.7.1"]. Upgrade Bazel.
+│
+├── JDK 24+/25: "-Djava.security.manager=allow" rejected at start-up (tests)
+│   → Old contrib_rules_jvm. Use 0.34.0+.
 │
 ├── "dependency not found" for @maven//:io_quarkus_...
-│   → Re-pin: RULES_JVM_EXTERNAL_REPIN=1 bazelisk run @maven//:pin
-│   → Verify artifact name: replace : and - with _ (see mapping table)
-│   → Check: bazel query @maven//:all | grep quarkus
+│   → Re-pin, check label mapping, `bazel query @maven//:all | grep quarkus`.
 │
-├── "Circular dependency" or "conflict" in deployment deps
-│   → Deployment artifact missing exclusions. Use maven.artifact() with DEPLOYMENT_EXCLUSIONS.
-│   → Read MODULE.bazel from repo to see exact exclusions for your extension.
-│
-├── "no matching toolchains" for Java
-│   → Ensure .bazelrc has Java 21 config (see Step 2 in Quick Start).
-│
-├── Build succeeds but app fails at startup
-│   → Missing runtime extension (has deployment but not runtime).
-│   → Check application.properties is in resources glob pattern.
-│   → Verify main_class = "io.quarkus.runner.GeneratedMain"
-│   → Run: bazel run //app -- and check Quarkus startup banner for loaded extensions.
-│
-└── Error not listed above
-    → Read the relevant .bzl source file from repo.
-    → Search GitHub issues: https://github.com/kinhluan/rules_quarkus/issues
-    → If confirmed rules_quarkus bug → recommend filing issue with template above.
+└── Not listed → read source, search issues, file one with the template.
 ```
 
 ### Runtime Errors
 
 ```
-App starts but endpoint returns 404?
-  → Check @Path annotation matches URL.
-  → Verify quarkus-rest (not quarkus-resteasy) is in runtime_extensions.
+App starts on the wrong JDK?
+  → Launcher uses --java_runtime_version (JDK in runfiles), not JAVA_HOME/PATH.
 
-App starts but CDI injection is null?
-  → Bean class must be in srcs glob of quarkus_application.
-  → Or bean must be in a quarkus_library listed in deps.
-  → beans.xml is NOT needed (Quarkus uses Jandex, not beans.xml).
+Logging not configured / JUL warnings?
+  → Add -Djava.util.logging.manager=org.jboss.logmanager.LogManager to jvm_flags (no longer automatic).
 
-App starts but DB connection fails?
-  → application.properties must be in resources glob.
-  → Verify JDBC driver extension in runtime_extensions.
+Classes loaded twice / ClassCastException between identical classes?
+  → Something put lib/main/ on the system classpath. Only lib/boot/ belongs there.
+
+Endpoint returns 404?
+  → Check @Path; use quarkus-rest (not legacy quarkus-resteasy) in runtime_extensions.
+
+CDI injection fails for a bean in another Bazel target?
+  → Put it in a quarkus_library (or java_library) in deps; internal JARs are indexed automatically.
+  → beans.xml is NOT needed.
+
+Config not picked up?
+  → application.properties must be in the resources glob; extra runtime files go in data.
 ```
 
 ## Key APIs & Components
 
-- **`QuarkusBootstrap` API** - Official API for native integration
-- **`ApplicationModel`** - Deterministic metadata representation
-- **`AugmentAction`** - Executes bytecode transformation in sandbox
-- **`QuarkusEntryPoint`** - App entry point used by quarkus_runner (`io.quarkus.bootstrap.runner.QuarkusEntryPoint`)
-- **`quarkus_bootstrap`** - Custom Bazel rule for augmentation
-- **`quarkus_runner`** - Generates executable shell script with runfiles resolution
+- **`QuarkusBootstrap` API** - official embedding API used by the augmentor
+- **`ApplicationModel`** - built from the Bazel classpath, deterministic
+- **`AugmentAction`** - executes build steps and bytecode generation
+- **`QuarkusEntryPoint`** (`io.quarkus.bootstrap.runner.QuarkusEntryPoint`) - started by the launcher
+- **`quarkus_bootstrap`** / **`quarkus_runner`** - internal rules behind the macros
 
 ## Expert Tips
 
-- **`main_class` is required** - always set to `"io.quarkus.runner.GeneratedMain"` for standard apps
-- **Every deployment artifact needs exclusions** - use the standard `DEPLOYMENT_EXCLUSIONS` set
-- Every `runtime_extension` must have a matching `deployment_extension` - forgetting one is the #1 error
-- Never rely on system environment variables during augmentation
-- Use `ibazel run //app` for watch-mode development (auto-rebuild on file change)
-- Use `bazel query "deps(//app)"` to debug the full dependency graph
-- When in doubt, **read the MODULE.bazel from the repo** - it has all tested artifact combinations
+- `e2e/consumer` is the contract. Copy from it, not from old blog posts.
+- Every `runtime_extension` needs its `-deployment` twin; forgetting one is the #1 error.
+- Keep `quarkus-bootstrap-*` on exactly your Quarkus version.
+- Never rely on environment variables during augmentation (hermeticity, cache keys).
+- Use `ibazel run` for watch mode; Quarkus dev mode is not available.
+- Read `CHANGELOG.md` "Breaking" sections before bumping rules_quarkus.
 
 ## 🌐 Knowledge Sources & Deep Dives
 
-> **Directive:** When encountering unlisted extensions or complex build errors, use `web_fetch` on the relevant GitHub file or search the Issue tracker before guessing.
+> **Directive:** For unlisted extensions or unknown errors, WebFetch the relevant file or search issues before guessing.
 
-### Core Repository (Source of Truth)
-- **Macro Signatures:** [quarkus/quarkus.bzl](https://raw.githubusercontent.com/kinhluan/rules_quarkus/main/quarkus/quarkus.bzl) - Check attributes and defaults.
-- **Augmentation Pipeline:** [quarkus/quarkus_bootstrap.bzl](https://raw.githubusercontent.com/kinhluan/rules_quarkus/main/quarkus/quarkus_bootstrap.bzl) - How JARs are collected and augmented.
-- **Dependency Map:** [MODULE.bazel](https://raw.githubusercontent.com/kinhluan/rules_quarkus/main/MODULE.bazel) - See tested artifacts and required `exclusions`.
-
-### Troubleshooting & Community
-- **GitHub Issues:** [kinhluan/rules_quarkus/issues](https://github.com/kinhluan/rules_quarkus/issues) - Search for "extension-name" or "error-message".
-- **Changelog:** [CHANGELOG.md](https://github.com/kinhluan/rules_quarkus/blob/main/CHANGELOG.md) - Track breaking changes between versions.
-- **Reference Issue:** [Quarkus Issue #11305](https://github.com/quarkusio/quarkus/issues/11305) - Context on Bazel + Quarkus challenges.
+- **Canonical consumer setup:** [e2e/consumer/MODULE.bazel](https://raw.githubusercontent.com/kinhluan/rules_quarkus/main/e2e/consumer/MODULE.bazel), [e2e/consumer/BUILD.bazel](https://raw.githubusercontent.com/kinhluan/rules_quarkus/main/e2e/consumer/BUILD.bazel)
+- **Macro signatures:** [quarkus/quarkus.bzl](https://raw.githubusercontent.com/kinhluan/rules_quarkus/main/quarkus/quarkus.bzl)
+- **Augmentation pipeline:** [quarkus/quarkus_bootstrap.bzl](https://raw.githubusercontent.com/kinhluan/rules_quarkus/main/quarkus/quarkus_bootstrap.bzl)
+- **Version profiles:** [MODULE.bazel](https://raw.githubusercontent.com/kinhluan/rules_quarkus/main/MODULE.bazel) (`_PROFILES`)
+- **Changelog:** [CHANGELOG.md](https://github.com/kinhluan/rules_quarkus/blob/main/CHANGELOG.md)
+- **Contributor guide:** [AGENTS.md](https://github.com/kinhluan/rules_quarkus/blob/main/AGENTS.md)
+- **Issues:** [kinhluan/rules_quarkus/issues](https://github.com/kinhluan/rules_quarkus/issues)
+- **Background:** [Quarkus Issue #11305](https://github.com/quarkusio/quarkus/issues/11305)
 
 ## References
 
-- [rules_quarkus Documentation](https://github.com/kinhluan/rules_quarkus#readme)
-- [Bazel Support for Quarkus Blog](https://github.com/kinhluan/rules_quarkus/blob/main/docs/blogs/2026-03-11-bazel-support-for-quarkus.md)
+- [rules_quarkus README](https://github.com/kinhluan/rules_quarkus#readme)
+- [Architecting Deterministic Quarkus Builds](https://github.com/kinhluan/rules_quarkus/blob/main/docs/blogs/2026-03-11-bazel-support-for-quarkus.md)
+- [Taming the Quarkus ClassLoader for Hermetic Bazel Builds](https://github.com/kinhluan/rules_quarkus/blob/main/docs/blogs/2026-03-12-deep-dive-quarkus-classloader-bazel.md)
 - [Quarkus Official Guides](https://quarkus.io/guides/)
 - [Bazel Build System](https://bazel.build/)
 
 ## Skill Interoperability
 
-The **rules-quarkus** 🔧 skill integrates all other skills to provide a complete Quarkus development experience on Bazel:
-- **java-expert** ☕, **vertx-expert** 🌀, **graalvm-expert** 🚀: For framework and runtime support.
-- **maven-expert** 📦, **gradle-expert** 🐘: For migrating existing projects.
-- **bazel-expert** 🏗: For core build system infrastructure.
-- **quarkus-expert** ⚡: For specialized framework knowledge.
+The **rules-quarkus** 🔧 skill integrates the other skills:
+- **quarkus-expert** ⚡, **vertx-expert** 🌀, **java-expert** ☕: framework, reactive engine, language.
+- **bazel-expert** 🏗, **bazel-monorepo-expert**, **bazel-oci-expert**, **bazel-k8s-expert**: build and deploy layers.
+- **maven-expert** 📦, **gradle-expert** 🐘: migrating existing projects; native image and `@QuarkusTest` still run there.
+- **quarkus-native** / **graalvm-expert** 🚀: native builds (outside rules_quarkus today).
+- **quarkus-testing**: test strategy while `@QuarkusTest` Bazel targets are planned.

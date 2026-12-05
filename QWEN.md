@@ -6,7 +6,7 @@
 
 ## Project Overview
 
-This repository contains **8 AI agent skills** that provide specialized knowledge for the full lifecycle of Modern Java development:
+This repository contains **18 AI agent skills** that provide specialized knowledge for the full lifecycle of Modern Java development:
 
 | Layer | Skills |
 |-------|--------|
@@ -58,7 +58,7 @@ Agent-specific config directories are gitignored:
 ```
 Layer 3: Integration
 ┌─────────────────────┐
-│   rules-quarkus 🔧  │ ← Depends on ALL 7 skills below
+│   rules-quarkus 🔧  │ ← Builds on the foundation/framework skills below
 └──────────┬──────────┘
            │
 Layer 2: Framework & Runtime
@@ -204,10 +204,11 @@ activate_skill .agent-skills/quarkus-expert
 
 | Technology | Version | Purpose |
 |------------|---------|---------|
-| Java | 21+ | Primary language |
-| Quarkus | 3.20.1 | Application framework |
-| Bazel | 7.x+ | Build system |
-| Vert.x | - | Reactive engine (Quarkus foundation) |
+| Java | 21, 25 | Primary language |
+| Quarkus | 3.40 LTS, 4.0 | Application framework |
+| Bazel | 7.7.1+, 8.6+, 9 | Build system |
+| rules_quarkus | 0.5.0 | Quarkus + Bazel rules |
+| Vert.x | 4.5 (Quarkus 3), 5 (Quarkus 4) | Reactive engine (Quarkus foundation) |
 | GraalVM | - | Native Image AOT compilation |
 | Maven/Gradle | - | Build tools (migration scenarios) |
 
@@ -251,7 +252,7 @@ activate_skill .agent-skills/quarkus-expert
 | `README.md` | Quick start guide with skills table |
 | `GEMINI.md` | Extension metadata and activation guide |
 | `CONTRIBUTING.md` | Guidelines for adding new skills |
-| `docs/skills-catalog.md` | Detailed catalog of all 8 skills |
+| `docs/skills-catalog.md` | Detailed catalog of all 18 skills |
 | `docs/skills-relationship.md` | Architecture, dependencies, activation guide |
 | `.github/workflows/validate.yml` | CI validation pipeline |
 | `.gitignore` | Excludes agent-specific directories |

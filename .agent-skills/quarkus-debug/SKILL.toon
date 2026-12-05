@@ -9,7 +9,7 @@ No-Block:never block event loop
 DevMode:JPDA:5005|DevUI:/q/dev|Arc inspection|ContinuousTesting
 Reactive:Mutiny stacktraces|ContextPropagation:DuplicatedContext|EventLoopBlocking warnings
 NativeAOT:Reflection/Resources/Proxy configs|GraalVM Agent|GDB/LLDB debuginfo|Static-vs-Runtime init
-Augmentation:BuildStep failure|Deployment vs Runtime|Bytecode inspection|rules_quarkus:sandbox_debug
+Augmentation:BuildStep failure|Deployment vs Runtime|Bytecode inspection|rules_quarkus:sandbox_debug,worker mnemonic QuarkusBootstrap,--debug JDWP,bootstrap-core version==core-deployment
 ##WORKFLOWS
 ClassLoader:parent-first-artifacts|ClassCastException
 DevServices:docker logs|pinned ports

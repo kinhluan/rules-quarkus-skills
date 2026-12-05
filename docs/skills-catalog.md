@@ -19,6 +19,12 @@
 | **graalvm-expert** 🚀 | `graalvm` | Runtime | `npx skills add kinhluan/rules-quarkus-skills --skill graalvm-expert` |
 | **quarkus-expert** ⚡ | `quarkus` | Framework | `npx skills add kinhluan/rules-quarkus-skills --skill quarkus-expert` |
 | **quarkus-debug** 🔍 | `quarkus-debug` | Framework | `npx skills add kinhluan/rules-quarkus-skills --skill quarkus-debug` |
+| **quarkus-testing** 🧪 | `quarkus-test` | Framework | `npx skills add kinhluan/rules-quarkus-skills --skill quarkus-testing` |
+| **quarkus-native** 🧊 | `quarkus-native` | Runtime | `npx skills add kinhluan/rules-quarkus-skills --skill quarkus-native` |
+| **microprofile-expert** 📜 | `microprofile` | Framework | `npx skills add kinhluan/rules-quarkus-skills --skill microprofile-expert` |
+| **bazel-monorepo-expert** 🗂 | `monorepo` | Deployment | `npx skills add kinhluan/rules-quarkus-skills --skill bazel-monorepo-expert` |
+| **bazel-oci-expert** 📦 | `oci` | Deployment | `npx skills add kinhluan/rules-quarkus-skills --skill bazel-oci-expert` |
+| **bazel-k8s-expert** ☸️ | `k8s` | Deployment | `npx skills add kinhluan/rules-quarkus-skills --skill bazel-k8s-expert` |
 | **rules-quarkus** 🔧 | `rules-quarkus` | Integration | `npx skills add kinhluan/rules-quarkus-skills --skill rules-quarkus` |
 
 **Install all:** `npx skills add kinhluan/rules-quarkus-skills`
@@ -371,6 +377,150 @@
 
 ---
 
+### quarkus-testing 🧪
+
+**Keyword:** `quarkus-test` | **Layer:** Framework
+
+<details>
+<summary><strong>Click to expand details</strong></summary>
+
+**Purpose:** Comprehensive Quarkus testing: @QuarkusTest, @QuarkusComponentTest, @InjectMock, @WithTestResource, Dev Services, Testcontainers, native tests.
+
+**Covers:**
+- `quarkus-junit` / `quarkus-junit-mockito` / `quarkus-junit-component` (renamed from `quarkus-junit5*` in 3.31)
+- `@InjectMock`, `@InjectSpy`, `@QuarkusComponentTest`
+- `@WithTestResource`, Dev Services, Testcontainers
+- `@QuarkusIntegrationTest` against jar/native artifacts
+- Bazel status: `@QuarkusTest` targets not yet supported by rules_quarkus
+
+**Example:**
+```
+@quarkus-test Mock a CDI bean in a @QuarkusTest
+@quarkus-test Upgrade tests from quarkus-junit5 to quarkus-junit
+```
+
+</details>
+
+---
+
+### quarkus-native 🧊
+
+**Keyword:** `quarkus-native` | **Layer:** Runtime
+
+<details>
+<summary><strong>Click to expand details</strong></summary>
+
+**Purpose:** Quarkus Native Image builds, reflection/resource registration, Mandrel builder images, PGO.
+
+**Covers:**
+- `quarkus.native.enabled=true`, container builds, builder images
+- `@RegisterForReflection`, resource config, build- vs run-time init
+- Native reports and memory tuning
+- Bazel: rules_quarkus builds JVM fast-jars only; native runs through Maven/Gradle
+
+**Example:**
+```
+@quarkus-native ClassNotFoundException only in native mode
+@quarkus-native Shrink native build memory in CI
+```
+
+</details>
+
+---
+
+### microprofile-expert 📜
+
+**Keyword:** `microprofile` | **Layer:** Framework
+
+<details>
+<summary><strong>Click to expand details</strong></summary>
+
+**Purpose:** Eclipse MicroProfile specs on Quarkus: Config, Health, Metrics/Telemetry, OpenAPI, Fault Tolerance, JWT, REST Client.
+
+**Covers:**
+- `@ConfigMapping` and config sources
+- Health probes, Fault Tolerance (`@Retry`, `@CircuitBreaker`, `@Timeout`)
+- OpenAPI, JWT RBAC, REST Client
+
+**Example:**
+```
+@microprofile Add a circuit breaker to this REST client
+```
+
+</details>
+
+---
+
+### bazel-monorepo-expert 🗂
+
+**Keyword:** `monorepo` | **Layer:** Deployment
+
+<details>
+<summary><strong>Click to expand details</strong></summary>
+
+**Purpose:** Large Bazel monorepos: layout, visibility, shared macros wrapping `quarkus_application`, version pinning, CI.
+
+**Covers:**
+- Workspace structure and visibility rules
+- Org-wide macros around rules_quarkus
+- Single-version Maven pinning with `maven_install.json`
+- Affected-target CI
+
+**Example:**
+```
+@monorepo Design a shared quarkus_service macro
+```
+
+</details>
+
+---
+
+### bazel-oci-expert 📦
+
+**Keyword:** `oci` | **Layer:** Deployment
+
+<details>
+<summary><strong>Click to expand details</strong></summary>
+
+**Purpose:** OCI images with rules_oci: layering, multi-arch, `oci_load`/`oci_push`, packaging the rules_quarkus fast-jar tree artifact.
+
+**Covers:**
+- `oci_image`, `oci_load` (replaces `oci_tarball`), `oci_push`
+- Packaging `<name>_augmented` with `pkg_tar`; launch via `lib/boot/*` + `QuarkusEntryPoint`
+- Multi-arch and distroless bases
+
+**Example:**
+```
+@oci Build a container image for my rules_quarkus app
+```
+
+</details>
+
+---
+
+### bazel-k8s-expert ☸️
+
+**Keyword:** `k8s` | **Layer:** Deployment
+
+<details>
+<summary><strong>Click to expand details</strong></summary>
+
+**Purpose:** Deploying Quarkus/Java services to Kubernetes from Bazel: Helm, Kustomize, ConfigMaps, Secrets, probes.
+
+**Covers:**
+- Helm/Kustomize rules
+- Quarkus health probes and config injection
+- Environment promotion
+
+**Example:**
+```
+@k8s Wire Quarkus health endpoints into probes
+```
+
+</details>
+
+---
+
 ### rules-quarkus 🔧
 
 **Keyword:** `rules-quarkus` | **Layer:** Integration | **Dependencies:** All foundational skills above
@@ -378,14 +528,15 @@
 <details>
 <summary><strong>Click to expand details</strong></summary>
 
-**Purpose:** Specialized integration for Quarkus on Bazel.
+**Purpose:** Building Quarkus apps with Bazel using kinhluan/rules_quarkus (tracks v0.5.0).
 
 **Covers:**
-- Three-Layer Transformation Pipeline (Compile → Augment → Orchestrate)
-- `quarkus_application`, `quarkus_bootstrap`, `quarkus_runner` rules
-- 5-Tier Extension Support
-- ClassLoader troubleshooting, CDIProvider errors
-- Maven/Gradle to Bazel migration
+- Bazel 7.7.1+/8.6+/9, Java 21/25, Quarkus 3.40 LTS and 4.0 (experimental)
+- `git_override` install; consumer-owned `@maven` (augmentor deps you must declare)
+- `quarkus_application` / `quarkus_library` (`deps`, `runtime_deps`, `runtime_extensions`, `deployment_extensions`, `data`, `plugins`)
+- Persistent-worker augmentation, fast-jar runner, `--debug`, JDK from runfiles
+- What is NOT supported yet: native image, `@QuarkusTest` targets, dev mode
+- ClassLoader/version-skew troubleshooting, Maven/Gradle migration
 
 **When to use:**
 - Building Quarkus apps with Bazel
